@@ -1,16 +1,21 @@
 import { Product, Category, StoreSettings, Order, CartItem, OrderCustomerInfo } from '../types';
 import { CATEGORIES as INITIAL_CATEGORIES, INITIAL_PRODUCTS } from '../data/products';
-import { api } from './api';
+import { api, ApiError } from './api';
 
 const STORAGE_KEY_PRODUCTS = 'artecrafts_db_products_v2';
 const STORAGE_KEY_CATEGORIES = 'artecrafts_db_categories_v2';
 const STORAGE_KEY_SETTINGS = 'artecrafts_db_settings_v2';
 const STORAGE_KEY_ORDERS = 'artecrafts_db_orders_v2';
 
+// Number that receives customers' WhatsApp orders, in international format without "+" or
+// spaces (Ecuador 593 + 0993255330 without its leading 0). Store settings live only in each
+// browser's localStorage, so this constant (not the admin settings field) is what customers use.
+export const STORE_WHATSAPP_NUMBER = '593993255330';
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeName: 'ArteCrafts',
-  phone: '+52 55 1234 5678',
-  whatsappNumber: '525512345678',
+  phone: '+593 99 325 5330',
+  whatsappNumber: STORE_WHATSAPP_NUMBER,
   email: 'contacto@artecrafts.com',
   address: 'Av. Artesanos 240, Coyoacán',
   freeShippingThreshold: 45,
@@ -163,6 +168,7 @@ class CatalogStoreManager {
       return savedProduct;
     } catch (error) {
       console.error('Failed to save product to API, saving to localStorage:', error);
+      this.rejectIfRefused(error);
       // Fallback to localStorage
       const newId = `prod-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
       const products = this.getProducts();
@@ -220,6 +226,7 @@ class CatalogStoreManager {
       return updatedProduct;
     } catch (error) {
       console.error('Failed to update product in API, updating localStorage:', error);
+      this.rejectIfRefused(error);
       // Fallback to localStorage
       products[index] = updatedProduct;
       this.saveProductsToStorage(products);
@@ -245,6 +252,7 @@ class CatalogStoreManager {
       return true;
     } catch (error) {
       console.error('Failed to delete product from API, updating localStorage:', error);
+      this.rejectIfRefused(error);
       // Fallback to localStorage
       this.saveProductsToStorage(filtered);
       this.productsCache = filtered;
@@ -350,6 +358,7 @@ class CatalogStoreManager {
       return savedCategory;
     } catch (error) {
       console.error('Failed to save category to API, saving to localStorage:', error);
+      this.rejectIfRefused(error);
       // Fallback to localStorage
       const categories = this.getCategories();
       const updated = [...categories, newCategory];
@@ -378,6 +387,7 @@ class CatalogStoreManager {
       return updatedCategory;
     } catch (error) {
       console.error('Failed to update category in API, updating localStorage:', error);
+      this.rejectIfRefused(error);
       // Fallback to localStorage
       categories[index] = updatedCategory;
       this.saveCategoriesToStorage(categories);
@@ -402,6 +412,7 @@ class CatalogStoreManager {
       return true;
     } catch (error) {
       console.error('Failed to delete category from API, updating localStorage:', error);
+      this.rejectIfRefused(error);
       // Fallback to localStorage
       this.saveCategoriesToStorage(filtered);
       this.categoriesCache = filtered;
@@ -455,9 +466,8 @@ class CatalogStoreManager {
     }
   }
 
-  // ORDERS
+  // ORDERS (only loaded for a logged-in admin; customers' data never reaches visitors)
   public async loadOrdersFromAPI() {
-    if (!this.apiAvailable) return;
     try {
       const orders = await api.getOrders();
       this.ordersCache = orders;
@@ -465,8 +475,19 @@ class CatalogStoreManager {
       this.notify();
     } catch (error) {
       console.error('Failed to load orders from API', error);
-      this.apiAvailable = false;
     }
+  }
+
+  // Remove any orders kept in this browser (on logout, and for visitors who
+  // may still have customer data cached from the old public API).
+  public clearOrders(): void {
+    this.ordersCache = [];
+    try {
+      localStorage.removeItem(STORAGE_KEY_ORDERS);
+    } catch {
+      // storage unavailable
+    }
+    this.notify();
   }
 
   public getOrders(): Order[] {
@@ -497,6 +518,20 @@ class CatalogStoreManager {
     }
   }
 
+  // Server-side errors the user should see as-is (expired session, invalid data),
+  // instead of silently "saving locally" a change the server refused.
+  private rejectIfRefused(error: unknown): void {
+    if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+      throw new Error(
+        error.status === 401
+          ? 'Tu sesión expiró. Cierra sesión y vuelve a entrar.'
+          : error.message
+      );
+    }
+  }
+
+  // Sends only product ids and quantities: the server looks up real prices and computes the total.
+  // The order is not stored in this browser; the admin panel reads it from the server.
   public async createOrder(data: {
     orderNumber: string;
     customer: OrderCustomerInfo;
@@ -504,45 +539,20 @@ class CatalogStoreManager {
     total: number;
     notes?: string;
   }): Promise<Order> {
-    const now = new Date().toISOString();
-    const newOrderData = {
-      customer: data.customer,
-      items: data.items,
-      total: data.total,
-      status: 'pending' as const,
-      notes: data.notes,
-    };
-
     try {
-      // Try to save to API first (MongoDB)
-      const savedOrder = await api.createOrder(newOrderData);
-      const orders = this.getOrders();
-      const updated = [savedOrder, ...orders];
-      this.saveOrdersToStorage(updated);
-      this.ordersCache = updated;
-      this.notify();
-      return savedOrder;
-    } catch (error) {
-      console.error('Failed to save order to API, saving to localStorage:', error);
-      // Fallback to localStorage
-      const orderId = `ord-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-      const newOrder: Order = {
-        id: orderId,
+      return await api.createOrder({
         orderNumber: data.orderNumber,
         customer: data.customer,
-        items: data.items,
-        total: data.total,
-        status: 'pending',
-        createdAt: now,
-        updatedAt: now,
-        notes: data.notes,
-      };
-      const orders = this.getOrders();
-      const updated = [newOrder, ...orders];
-      this.saveOrdersToStorage(updated);
-      this.ordersCache = updated;
-      this.notify();
-      throw new Error('Pedido guardado localmente, pero no se sincronizó con la base de datos. Verifica tu conexión a MongoDB.');
+        items: data.items.map((item) => ({
+          product: { id: item.product.id },
+          quantity: item.quantity,
+          selectedVariant: item.selectedVariant,
+        })),
+      });
+    } catch (error) {
+      console.error('Failed to save order to API:', error);
+      this.rejectIfRefused(error);
+      throw new Error('No se pudo registrar el pedido en el servidor. Inténtalo de nuevo.');
     }
   }
 
@@ -568,6 +578,7 @@ class CatalogStoreManager {
       return updatedOrder;
     } catch (error) {
       console.error('Failed to update order in API, updating localStorage:', error);
+      this.rejectIfRefused(error);
       // Fallback to localStorage
       orders[index] = updatedOrder;
       this.saveOrdersToStorage(orders);
@@ -591,6 +602,7 @@ class CatalogStoreManager {
       return true;
     } catch (error) {
       console.error('Failed to delete order from API, updating localStorage:', error);
+      this.rejectIfRefused(error);
       // Fallback to localStorage
       this.saveOrdersToStorage(filtered);
       this.ordersCache = filtered;

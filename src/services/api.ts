@@ -6,245 +6,77 @@ const getApiUrl = () => {
 };
 
 const API_URL = getApiUrl();
+export const AUTH_TOKEN_KEY = 'auth_token';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+function getToken(): string {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+async function request(path: string, options: { method?: string; body?: unknown } = {}) {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+
+  const response = await fetch(`${API_URL}${path}`, {
+    method: options.method || 'GET',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  if (!response.ok) {
+    let message = `HTTP ${response.status}`;
+    try {
+      const data = await response.json();
+      if (data?.error) message = data.error;
+    } catch {
+      // response had no JSON body
+    }
+    throw new ApiError(response.status, message);
+  }
+  return response.json();
+}
+
+const withId = (path: string, id: string) => `${path}?id=${encodeURIComponent(id)}`;
 
 export const api = {
-  // Products
-  async getProducts(filters?: { category?: string; featured?: boolean }) {
-    try {
-      const params = new URLSearchParams();
-      if (filters?.category && filters.category !== 'all') params.append('category', filters.category);
-      if (filters?.featured) params.append('featured', 'true');
-
-      const response = await fetch(`${API_URL}/api/products?${params}`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('getProducts error:', error);
-      throw error;
-    }
+  // Products (the server only returns hidden/draft products when an admin token is sent)
+  getProducts(filters?: { category?: string; featured?: boolean }) {
+    const params = new URLSearchParams();
+    if (filters?.category && filters.category !== 'all') params.append('category', filters.category);
+    if (filters?.featured) params.append('featured', 'true');
+    return request(`/api/products?${params}`);
   },
-
-  async createProduct(product: any) {
-    try {
-      const response = await fetch(`${API_URL}/api/products`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken()}`,
-        },
-        body: JSON.stringify(product),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('createProduct error:', error);
-      throw error;
-    }
-  },
-
-  async updateProduct(id: string, product: any) {
-    try {
-      const response = await fetch(`${API_URL}/api/products?id=${id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken()}`,
-        },
-        body: JSON.stringify(product),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('updateProduct error:', error);
-      throw error;
-    }
-  },
-
-  async deleteProduct(id: string) {
-    try {
-      const response = await fetch(`${API_URL}/api/products?id=${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${getToken()}` },
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('deleteProduct error:', error);
-      throw error;
-    }
-  },
+  createProduct: (product: any) => request('/api/products', { method: 'POST', body: product }),
+  updateProduct: (id: string, product: any) =>
+    request(withId('/api/products', id), { method: 'PUT', body: product }),
+  deleteProduct: (id: string) => request(withId('/api/products', id), { method: 'DELETE' }),
 
   // Categories
-  async getCategories() {
-    try {
-      const response = await fetch(`${API_URL}/api/categories`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('getCategories error:', error);
-      throw error;
-    }
-  },
+  getCategories: () => request('/api/categories'),
+  createCategory: (category: any) => request('/api/categories', { method: 'POST', body: category }),
+  updateCategory: (id: string, category: any) =>
+    request(withId('/api/categories', id), { method: 'PUT', body: category }),
+  deleteCategory: (id: string) => request(withId('/api/categories', id), { method: 'DELETE' }),
 
-  async createCategory(category: any) {
-    try {
-      const response = await fetch(`${API_URL}/api/categories`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken()}`,
-        },
-        body: JSON.stringify(category),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('createCategory error:', error);
-      throw error;
-    }
-  },
-
-  async updateCategory(id: string, category: any) {
-    try {
-      const response = await fetch(`${API_URL}/api/categories?id=${id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken()}`,
-        },
-        body: JSON.stringify(category),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('updateCategory error:', error);
-      throw error;
-    }
-  },
-
-  async deleteCategory(id: string) {
-    try {
-      const response = await fetch(`${API_URL}/api/categories?id=${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${getToken()}` },
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('deleteCategory error:', error);
-      throw error;
-    }
-  },
-
-  // Orders
-  async getOrders() {
-    try {
-      const response = await fetch(`${API_URL}/api/orders`, {
-        headers: { Authorization: `Bearer ${getToken()}` },
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('getOrders error:', error);
-      throw error;
-    }
-  },
-
-  async createOrder(order: any) {
-    try {
-      const response = await fetch(`${API_URL}/api/orders`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(order),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('createOrder error:', error);
-      throw error;
-    }
-  },
-
-  async updateOrder(id: string, order: any) {
-    try {
-      const response = await fetch(`${API_URL}/api/orders?id=${id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken()}`,
-        },
-        body: JSON.stringify(order),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('updateOrder error:', error);
-      throw error;
-    }
-  },
-
-  async deleteOrder(id: string) {
-    try {
-      const response = await fetch(`${API_URL}/api/orders?id=${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${getToken()}` },
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    } catch (error) {
-      console.error('deleteOrder error:', error);
-      throw error;
-    }
-  },
+  // Orders (creating is public; reading and changing require an admin token)
+  getOrders: () => request('/api/orders'),
+  createOrder: (order: any) => request('/api/orders', { method: 'POST', body: order }),
+  updateOrder: (id: string, order: any) =>
+    request(withId('/api/orders', id), { method: 'PUT', body: order }),
+  deleteOrder: (id: string) => request(withId('/api/orders', id), { method: 'DELETE' }),
 
   // Auth
-  async login(email: string, password: string) {
-    try {
-      const response = await fetch(`${API_URL}/api/auth`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'login', email, password }),
-      });
-      if (!response.ok) throw new Error('Login failed');
-      const data = await response.json();
-      if (data.token) localStorage.setItem('auth_token', data.token);
-      return data;
-    } catch (error) {
-      console.error('login error:', error);
-      throw error;
-    }
-  },
-
-  async register(name: string, email: string, password: string) {
-    try {
-      const response = await fetch(`${API_URL}/api/auth`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'register', name, email, password }),
-      });
-      if (!response.ok) throw new Error('Registration failed');
-      const data = await response.json();
-      if (data.token) localStorage.setItem('auth_token', data.token);
-      return data;
-    } catch (error) {
-      console.error('register error:', error);
-      throw error;
-    }
-  },
-
-  logout() {
-    localStorage.removeItem('auth_token');
-  },
-
-  getToken() {
-    return localStorage.getItem('auth_token') || '';
-  },
-
-  isAuthenticated() {
-    return !!localStorage.getItem('auth_token');
-  },
+  login: (email: string, password: string) =>
+    request('/api/auth', { method: 'POST', body: { email, password } }),
 };
-
-function getToken() {
-  return localStorage.getItem('auth_token') || '';
-}

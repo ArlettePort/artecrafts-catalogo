@@ -137,7 +137,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
                   type="text"
                   value={whatsappNumber}
                   onChange={(e) => setWhatsappNumber(e.target.value)}
-                  placeholder="ej. 525512345678"
+                  placeholder="ej. 593993255330"
                   className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400"
                 />
               </div>

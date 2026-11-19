@@ -157,7 +157,12 @@ export default function App() {
       try {
         await CatalogStore.loadProductsFromAPI();
         await CatalogStore.loadCategoriesFromAPI();
-        await CatalogStore.loadOrdersFromAPI();
+        // Customer orders are private: only the logged-in admin loads them.
+        if (AuthService.isAuthenticated()) {
+          await CatalogStore.loadOrdersFromAPI();
+        } else {
+          CatalogStore.clearOrders();
+        }
       } catch (error) {
         console.error('Failed to load data from API:', error);
       }
@@ -345,7 +350,19 @@ export default function App() {
     AuthService.logout();
     setAdminUser(null);
     setAppMode('catalog');
+    // Forget customer orders and hidden/draft products on this device.
+    CatalogStore.clearOrders();
+    CatalogStore.loadProductsFromAPI();
     showToast('Sesión de administrador cerrada.');
+  };
+
+  // After login, reload with the admin token: includes hidden/draft products and orders.
+  const handleAdminLoginSuccess = (user: AdminUser, welcome = true) => {
+    setAdminUser(user);
+    setAppMode('admin');
+    if (welcome) showToast(`Bienvenida al panel, ${user.name}`);
+    CatalogStore.loadProductsFromAPI();
+    CatalogStore.loadOrdersFromAPI();
   };
 
   // Admin CRUD Actions
@@ -500,11 +517,7 @@ export default function App() {
     return (
       <div className="relative">
         <AdminLogin
-          onLoginSuccess={(user) => {
-            setAdminUser(user);
-            setAppMode('admin');
-            showToast(`Bienvenida al panel, ${user.name}`);
-          }}
+          onLoginSuccess={(user) => handleAdminLoginSuccess(user)}
           onBackToCatalog={() => setAppMode('catalog')}
         />
         {/* Toast Notification */}
@@ -526,10 +539,7 @@ export default function App() {
     if (!AuthService.isAuthenticated() || !adminUser) {
       return (
         <AdminLogin
-          onLoginSuccess={(user) => {
-            setAdminUser(user);
-            setAppMode('admin');
-          }}
+          onLoginSuccess={(user) => handleAdminLoginSuccess(user, false)}
           onBackToCatalog={() => setAppMode('catalog')}
         />
       );

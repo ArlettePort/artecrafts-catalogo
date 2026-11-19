@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, Mail, Eye, EyeOff, ShieldCheck, ArrowLeft, Sparkles, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Lock, Mail, Eye, EyeOff, ShieldCheck, ArrowLeft, AlertCircle } from 'lucide-react';
 import { AuthService } from '../../services/authService';
 import { BrandLogo } from '../BrandLogo';
 import { AdminUser } from '../../types';
@@ -24,7 +24,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
     setErrorMessage(null);
 
     if (!emailOrUser.trim()) {
-      setErrorMessage('Ingresa tu correo electrónico o usuario administrativo.');
+      setErrorMessage('Ingresa tu correo electrónico.');
       return;
     }
 
@@ -42,12 +42,6 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
     } else {
       setErrorMessage(result.error || 'Credenciales no válidas.');
     }
-  };
-
-  const handleUseDemoCredentials = () => {
-    setEmailOrUser('admin@artecrafts.com');
-    setPassword('artecrafts2026');
-    setErrorMessage(null);
   };
 
   return (
@@ -102,7 +96,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
               htmlFor="admin-email"
               className="block text-xs font-bold uppercase tracking-wider text-stone-700 mb-1.5"
             >
-              Correo Electrónico o Usuario
+              Correo Electrónico
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
@@ -110,10 +104,10 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
               </div>
               <input
                 id="admin-email"
-                type="text"
+                type="email"
                 value={emailOrUser}
                 onChange={(e) => setEmailOrUser(e.target.value)}
-                placeholder="admin@artecrafts.com"
+                placeholder="tu-correo@ejemplo.com"
                 autoComplete="username"
                 className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-stone-50/70 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-400 focus:border-transparent transition-all"
               />
@@ -171,26 +165,6 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
           </button>
         </form>
 
-        {/* Demo credentials helper card */}
-        <div className="p-3.5 rounded-2xl bg-rose-50/60 border border-rose-100/90 text-xs space-y-2">
-          <div className="flex items-center justify-between text-rose-900 font-semibold">
-            <span className="flex items-center gap-1.5">
-              <Sparkles size={14} className="text-rose-500" />
-              Credenciales de prueba
-            </span>
-            <button
-              type="button"
-              onClick={handleUseDemoCredentials}
-              className="text-[11px] text-rose-600 hover:text-rose-700 underline font-medium hover:font-semibold cursor-pointer"
-            >
-              Autocompletar
-            </button>
-          </div>
-          <p className="text-[11px] text-stone-500 leading-relaxed">
-            <strong className="text-stone-700">Usuario:</strong> admin@artecrafts.com<br />
-            <strong className="text-stone-700">Contraseña:</strong> artecrafts2026
-          </p>
-        </div>
       </div>
 
       {/* Footer copyright */}

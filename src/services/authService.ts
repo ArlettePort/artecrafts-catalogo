@@ -1,28 +1,40 @@
 import { AdminUser } from '../types';
+import { api, ApiError, AUTH_TOKEN_KEY } from './api';
 
 const ADMIN_SESSION_KEY = 'artecrafts_admin_session';
 
-export const DEFAULT_ADMIN: AdminUser = {
-  id: 'admin-01',
-  name: 'Arlette Portilla',
-  email: 'admin@artecrafts.com',
-  role: 'admin',
-  avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-};
-
-// Default authorized credentials
-const VALID_CREDENTIALS = [
-  { user: 'admin@artecrafts.com', pass: 'artecrafts2026' },
-  { user: 'admin', pass: 'artecrafts2026' },
-  { user: 'arletteportilla0311@gmail.com', pass: 'artecrafts2026' },
-];
+// Reads the expiry from the token so the UI can drop an expired session.
+// This is only for convenience: the server verifies the token's signature on every request.
+function tokenExpiresAt(token: string): number {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(payload));
+    return typeof exp === 'number' ? exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
 
 export class AuthService {
+  static getToken(): string | null {
+    try {
+      const token = localStorage.getItem(AUTH_TOKEN_KEY);
+      if (!token) return null;
+      if (tokenExpiresAt(token) <= Date.now()) {
+        this.logout();
+        return null;
+      }
+      return token;
+    } catch {
+      return null;
+    }
+  }
+
   static getSession(): AdminUser | null {
+    if (!this.getToken()) return null;
     try {
       const stored = localStorage.getItem(ADMIN_SESSION_KEY);
-      if (!stored) return null;
-      return JSON.parse(stored) as AdminUser;
+      return stored ? (JSON.parse(stored) as AdminUser) : null;
     } catch {
       return null;
     }
@@ -36,49 +48,30 @@ export class AuthService {
     return !!this.getSession();
   }
 
-  static login(emailOrUser: string, password: string): Promise<{ success: boolean; user?: AdminUser; error?: string }> {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        const cleanUser = emailOrUser.trim().toLowerCase();
-        const cleanPass = password.trim();
+  static async login(
+    email: string,
+    password: string
+  ): Promise<{ success: boolean; user?: AdminUser; error?: string }> {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) return { success: false, error: 'Por favor ingresa tu correo.' };
+    if (!password) return { success: false, error: 'Por favor ingresa tu contraseña.' };
 
-        if (!cleanUser) {
-          resolve({ success: false, error: 'Por favor ingresa tu correo o nombre de usuario.' });
-          return;
-        }
-
-        if (!cleanPass) {
-          resolve({ success: false, error: 'Por favor ingresa tu contraseña.' });
-          return;
-        }
-
-        const match = VALID_CREDENTIALS.some(
-          (c) => c.user.toLowerCase() === cleanUser && c.pass === cleanPass
-        );
-
-        if (match) {
-          const user: AdminUser = {
-            ...DEFAULT_ADMIN,
-            email: cleanUser.includes('@') ? cleanUser : DEFAULT_ADMIN.email,
-          };
-          try {
-            localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(user));
-          } catch (e) {
-            console.warn('Could not persist session', e);
-          }
-          resolve({ success: true, user });
-        } else {
-          resolve({
-            success: false,
-            error: 'Credenciales inválidas. Verifica tu correo y contraseña.',
-          });
-        }
-      }, 400); // realistic slight async feel
-    });
+    try {
+      const { token, user } = await api.login(cleanEmail, password);
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+      localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(user));
+      return { success: true, user };
+    } catch (error) {
+      if (error instanceof ApiError) {
+        return { success: false, error: error.message };
+      }
+      return { success: false, error: 'No se pudo conectar con el servidor. Inténtalo de nuevo.' };
+    }
   }
 
   static logout(): void {
     try {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
       localStorage.removeItem(ADMIN_SESSION_KEY);
     } catch (e) {
       console.warn('Could not remove session', e);

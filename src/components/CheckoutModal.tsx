@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { CartItem, OrderCustomerInfo } from '../types';
-import { catalogStore } from '../services/catalogStore';
+import { catalogStore, STORE_WHATSAPP_NUMBER } from '../services/catalogStore';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -49,6 +49,35 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const shipping = subtotal >= 45.0 ? 0 : 4.5;
   const total = subtotal + shipping;
 
+  // Opens a chat with the store's WhatsApp number, pre-filled with the order summary.
+  const openWhatsAppOrder = (orderNumber: string) => {
+    const productListText = items
+      .map(
+        (i) =>
+          `• ${i.quantity}x ${i.product.name}${
+            i.selectedVariant ? ` (${i.selectedVariant})` : ''
+          } - $${(i.product.price * i.quantity).toFixed(2)}`
+      )
+      .join('\n');
+
+    const message = encodeURIComponent(
+      `¡Hola ArteCrafts! 🌸\n` +
+        `Deseo confirmar mi pedido #${orderNumber}:\n\n` +
+        `👤 Cliente: ${customer.name}\n` +
+        `📱 Teléfono: ${customer.phone}\n` +
+        `📍 Dirección: ${customer.address}, ${customer.city}\n\n` +
+        `🛍️ Productos:\n${productListText}\n\n` +
+        `💵 Total: $${total.toFixed(2)}\n` +
+        `${customer.notes ? `📝 Notas: ${customer.notes}\n` : ''}` +
+        `\n¿Me indican los detalles para coordinar el pago y envío? Muchas gracias.`
+    );
+
+    const url = `https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${message}`;
+    const opened = window.open(url, '_blank');
+    // If the browser still blocked the new tab, go to WhatsApp in this tab instead.
+    if (!opened) window.location.href = url;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customer.name.trim() || !customer.phone.trim()) return;
@@ -56,6 +85,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setIsSubmitting(true);
 
     const orderNumber = `AC-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    // Open WhatsApp right away, while the click still counts as a user action:
+    // browsers (especially on phones) block windows opened later from a timer.
+    if (customer.paymentMethod === 'whatsapp') {
+      openWhatsAppOrder(orderNumber);
+    }
 
     // Confetti effect
     confetti({
@@ -68,41 +103,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setTimeout(() => {
       setIsSubmitting(false);
 
-      // Save order to storage
-      catalogStore.createOrder({
-        orderNumber,
-        customer,
-        items,
-        total,
-        notes: customer.notes,
-      });
-
-      // If user selected WhatsApp, prepare friendly WhatsApp message
-      if (customer.paymentMethod === 'whatsapp') {
-        const productListText = items
-          .map(
-            (i) =>
-              `• ${i.quantity}x ${i.product.name}${
-                i.selectedVariant ? ` (${i.selectedVariant})` : ''
-              } - $${(i.product.price * i.quantity).toFixed(2)}`
-          )
-          .join('\n');
-
-        const message = encodeURIComponent(
-          `¡Hola ArteCrafts! 🌸\n` +
-            `Deseo confirmar mi pedido #${orderNumber}:\n\n` +
-            `👤 Cliente: ${customer.name}\n` +
-            `📱 Teléfono: ${customer.phone}\n` +
-            `📍 Dirección: ${customer.address}, ${customer.city}\n\n` +
-            `🛍️ Productos:\n${productListText}\n\n` +
-            `💵 Total: $${total.toFixed(2)}\n` +
-            `${customer.notes ? `📝 Notas: ${customer.notes}\n` : ''}` +
-            `\n¿Me indican los detalles para coordinar el pago y envío? Muchas gracias.`
-        );
-
-        // Open WhatsApp link in new window/tab safely
-        window.open(`https://wa.me/?text=${message}`, '_blank');
-      }
+      // Register the order on the server (it recomputes prices and total)
+      catalogStore
+        .createOrder({
+          orderNumber,
+          customer,
+          items,
+          total,
+          notes: customer.notes,
+        })
+        .catch((error) => console.error('Order was not saved on the server:', error));
 
       onOrderSuccess({
         orderNumber,
