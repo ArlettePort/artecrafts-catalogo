@@ -144,6 +144,10 @@ export default function App() {
     const unsubProducts = CatalogStore.subscribeProducts((updated) => {
       setProducts(updated);
       setProductsStatus(CatalogStore.productsStatus);
+      // Cart and favorites keep a copy of each product: refresh its photos, price and stock.
+      const current = (p: Product) => updated.find((u) => u.id === p.id) || p;
+      setCart((prev) => prev.map((item) => ({ ...item, product: current(item.product) })));
+      setFavorites((prev) => prev.map(current));
     });
     const unsubCategories = CatalogStore.subscribeCategories((updated) => {
       setCategories(updated);

@@ -48,15 +48,23 @@ async function request(path: string, options: { method?: string; body?: unknown;
   return response.json();
 }
 
+// Photo links come without a domain; in local development the API runs on another port.
+const absolutePhoto = (url: string) => (url?.startsWith('/api/image') ? `${API_URL}${url}` : url);
+
 const withId = (path: string, id: string) => `${path}?id=${encodeURIComponent(id)}`;
 
 export const api = {
   // Products (the server only returns hidden/draft products when an admin token is sent)
-  getProducts(filters?: { category?: string; featured?: boolean }) {
+  async getProducts(filters?: { category?: string; featured?: boolean }) {
     const params = new URLSearchParams();
     if (filters?.category && filters.category !== 'all') params.append('category', filters.category);
     if (filters?.featured) params.append('featured', 'true');
-    return request(`/api/products?${params}`);
+    const products: any[] = await request(`/api/products?${params}`);
+    return products.map((p) => ({
+      ...p,
+      images: p.images?.map(absolutePhoto),
+      mainImage: absolutePhoto(p.mainImage),
+    }));
   },
   createProduct: (product: any) => request('/api/products', { method: 'POST', body: product }),
   updateProduct: (id: string, product: any) =>

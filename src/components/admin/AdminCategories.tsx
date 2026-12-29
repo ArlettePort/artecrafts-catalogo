@@ -18,6 +18,7 @@ import {
   Heart,
 } from 'lucide-react';
 import { Category } from '../../types';
+import { optimizeImage } from '../../utils/imageOptimizer';
 
 interface AdminCategoriesProps {
   categories: Category[];
@@ -85,17 +86,18 @@ export const AdminCategories: React.FC<AdminCategoriesProps> = ({
     setIsModalOpen(true);
   };
 
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       setImageFile(file);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const result = event.target?.result as string;
-        setImagePreview(result);
-        setImageUrl('');
-      };
-      reader.readAsDataURL(file);
+      setErrorMessage(null);
+      setImagePreview(''); // blocks saving the previous image while this one is processed
+      setImageUrl('');
+      try {
+        setImagePreview(await optimizeImage(file, { maxWidth: 800, maxHeight: 800 }));
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : 'No se pudo procesar la imagen.');
+      }
     }
   };
 

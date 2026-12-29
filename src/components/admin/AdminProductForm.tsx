@@ -69,7 +69,9 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
     }
     return [];
   });
-  const [mainImageIndex, setMainImageIndex] = useState<number>(0);
+  const [mainImageIndex, setMainImageIndex] = useState<number>(() =>
+    Math.max(0, images.indexOf(initialProduct?.mainImage || ''))
+  );
 
   // Manual URL input
   const [manualImageUrl, setManualImageUrl] = useState('');

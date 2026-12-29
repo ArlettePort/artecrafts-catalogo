@@ -9,6 +9,7 @@ import {
   withCollection,
   withId,
 } from '../lib/apiHelpers.js';
+import { hasPhotoLinks, restorePhotos, withPhotoLinks } from '../lib/photos.js';
 
 function normalizeVariants(data) {
   if (data.variants && typeof data.variants === 'object') {
@@ -42,7 +43,9 @@ export default async (req, res) => {
       const products = await withCollection('products', (col) =>
         col.find(query).sort({ createdAt: -1 }).toArray()
       );
-      return res.status(200).json(products.map(withId));
+      const list = products.map(withId);
+      // The admin panel needs the full photos for its JSON backup.
+      return res.status(200).json(isAdmin ? list : list.map(withPhotoLinks));
     }
 
     if (!requireAdmin(req, res)) return;
@@ -58,7 +61,14 @@ export default async (req, res) => {
     if (!id) return res.status(400).json({ error: 'ID is required' });
 
     if (req.method === 'PUT') {
-      const updateData = normalizeVariants({ ...cleanBody(req.body), updatedAt: new Date() });
+      let updateData = normalizeVariants({ ...cleanBody(req.body), updatedAt: new Date() });
+      if (hasPhotoLinks(updateData)) {
+        const stored = await withCollection('products', (col) => col.findOne(idFilter(id)));
+        updateData = restorePhotos(updateData, stored);
+        if (!updateData) {
+          return res.status(400).json({ error: 'No se guardó: una foto ya no existe. Recarga la página e inténtalo de nuevo.' });
+        }
+      }
       const result = await withCollection('products', (col) =>
         col.findOneAndUpdate(idFilter(id), { $set: updateData }, { returnDocument: 'after' })
       );

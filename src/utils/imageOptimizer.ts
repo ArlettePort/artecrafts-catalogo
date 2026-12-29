@@ -94,14 +94,17 @@ export async function optimizeImage(
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Export as WebP (or fallback to JPEG if browser does not support webp export)
-        try {
-          const dataUrl = canvas.toDataURL(opts.format || 'image/webp', opts.quality);
-          resolve(dataUrl);
-        } catch {
-          const fallbackDataUrl = canvas.toDataURL('image/jpeg', opts.quality);
-          resolve(fallbackDataUrl);
+        const format = opts.format || 'image/webp';
+        let dataUrl = canvas.toDataURL(format, opts.quality);
+        // Browsers that cannot write WebP (Safari) silently return a huge PNG: use JPEG instead.
+        if (!dataUrl.startsWith(`data:${format}`)) {
+          // JPEG has no transparency: put white behind the image so it does not turn black.
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, width, height);
+          dataUrl = canvas.toDataURL('image/jpeg', opts.quality);
         }
+        resolve(dataUrl);
       };
 
       img.onerror = () => {
