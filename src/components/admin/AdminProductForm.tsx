@@ -38,7 +38,7 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
   const [name, setName] = useState(initialProduct?.name || '');
   const [description, setDescription] = useState(initialProduct?.description || '');
   const [shortDescription, setShortDescription] = useState(initialProduct?.shortDescription || '');
-  const [category, setCategory] = useState(initialProduct?.category || (categories[1]?.id || 'velas'));
+  const [category, setCategory] = useState(initialProduct?.category || (categories[1]?.id || categories[0]?.id || ''));
   const [price, setPrice] = useState<string>(initialProduct?.price ? String(initialProduct.price) : '');
   const [originalPrice, setOriginalPrice] = useState<string>(initialProduct?.originalPrice ? String(initialProduct.originalPrice) : '');
   

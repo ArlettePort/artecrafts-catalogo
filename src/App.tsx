@@ -72,6 +72,14 @@ const DEFAULT_FILTERS: FilterState = {
   sortBy: 'featured',
 };
 
+// Products from the old demo template (ids "prod-...") may remain in a visitor's cart or favorites.
+const isTemplateProduct = (p?: Product) => !!p?.id?.startsWith('prod-');
+
+const loadCatalog = async () => {
+  await CatalogStore.loadProductsFromAPI();
+  await CatalogStore.loadCategoriesFromAPI();
+};
+
 export default function App() {
   // Application Mode: 'catalog' (customer view), 'admin' (panel), or 'admin-login'
   const [appMode, setAppMode] = useState<'catalog' | 'admin' | 'admin-login'>('catalog');
@@ -80,6 +88,7 @@ export default function App() {
 
   // Products, Categories, and Orders synchronized with central CatalogStore
   const [products, setProducts] = useState<Product[]>(() => CatalogStore.getProducts());
+  const [productsStatus, setProductsStatus] = useState(CatalogStore.productsStatus);
   const [categories, setCategories] = useState<Category[]>(() => CatalogStore.getCategories());
   const [orders, setOrders] = useState<Order[]>(() => CatalogStore.getOrders());
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => CatalogStore.getSettings());
@@ -94,7 +103,8 @@ export default function App() {
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem('artecrafts_cart');
-      return saved ? JSON.parse(saved) : [];
+      const items: CartItem[] = saved ? JSON.parse(saved) : [];
+      return items.filter((i) => !isTemplateProduct(i.product));
     } catch {
       return [];
     }
@@ -103,7 +113,8 @@ export default function App() {
   const [favorites, setFavorites] = useState<Product[]>(() => {
     try {
       const saved = localStorage.getItem('artecrafts_favs');
-      return saved ? JSON.parse(saved) : [];
+      const items: Product[] = saved ? JSON.parse(saved) : [];
+      return items.filter((p) => !isTemplateProduct(p));
     } catch {
       return [];
     }
@@ -132,6 +143,7 @@ export default function App() {
   useEffect(() => {
     const unsubProducts = CatalogStore.subscribeProducts((updated) => {
       setProducts(updated);
+      setProductsStatus(CatalogStore.productsStatus);
     });
     const unsubCategories = CatalogStore.subscribeCategories((updated) => {
       setCategories(updated);
@@ -155,8 +167,7 @@ export default function App() {
   useEffect(() => {
     const loadFromAPI = async () => {
       try {
-        await CatalogStore.loadProductsFromAPI();
-        await CatalogStore.loadCategoriesFromAPI();
+        await loadCatalog();
         // Customer orders are private: only the logged-in admin loads them.
         if (AuthService.isAuthenticated()) {
           await CatalogStore.loadOrdersFromAPI();
@@ -510,6 +521,26 @@ export default function App() {
     }
   };
 
+  // Shown instead of the products while they load or when the database cannot be reached.
+  const catalogNotice =
+    productsStatus === 'loading' ? (
+      <p role="status" className="p-8 text-center text-sm text-stone-500">
+        Cargando productos...
+      </p>
+    ) : productsStatus === 'error' ? (
+      <div role="alert" className="bg-white rounded-3xl border border-rose-100 p-8 mb-4 text-center max-w-md mx-auto space-y-3 shadow-sm">
+        <h4 className="font-serif text-lg font-bold text-stone-800">No pudimos cargar los productos</h4>
+        <p className="text-xs text-stone-500">Revisa tu conexión e inténtalo de nuevo en unos minutos.</p>
+        <button
+          type="button"
+          onClick={loadCatalog}
+          className="px-4 py-2 bg-rose-500 text-white rounded-xl text-xs font-semibold hover:bg-rose-600 transition-colors shadow-xs"
+        >
+          Reintentar
+        </button>
+      </div>
+    ) : null;
+
   // -------------------------------------------------------------
   // RENDER: ADMIN LOGIN SCREEN
   // -------------------------------------------------------------
@@ -559,6 +590,7 @@ export default function App() {
         productsCount={products.length}
         categoriesCount={categories.length}
       >
+        {catalogNotice}
         {/* Sub-view switcher inside AdminLayout */}
         {adminSection === 'dashboard' && (
           <AdminDashboard
@@ -650,11 +682,8 @@ export default function App() {
               CatalogStore.updateSettings(updated);
               showToast('Configuración de la tienda guardada.');
             }}
-            onResetDatabase={() => {
-              CatalogStore.resetToInitial();
-              showToast('Base de datos restablecida a los datos iniciales.');
-            }}
-            allProductsCount={products.length}
+            products={products}
+            categories={categories}
           />
         )}
 
@@ -865,17 +894,21 @@ export default function App() {
                       ? `Resultados para "${filters.searchQuery}"`
                       : 'Todas las Creaciones'}
                   </h3>
-                  <p className="text-xs text-stone-400">
-                    {customerFilteredProducts.length}{' '}
-                    {customerFilteredProducts.length === 1
-                      ? 'pieza disponible'
-                      : 'piezas artesanales'}
-                  </p>
+                  {!catalogNotice && (
+                    <p className="text-xs text-stone-400">
+                      {customerFilteredProducts.length}{' '}
+                      {customerFilteredProducts.length === 1
+                        ? 'pieza disponible'
+                        : 'piezas artesanales'}
+                    </p>
+                  )}
                 </div>
               </div>
 
               {/* Grid or Empty state */}
-              {customerFilteredProducts.length === 0 ? (
+              {catalogNotice ? (
+                catalogNotice
+              ) : customerFilteredProducts.length === 0 ? (
                 <div className="bg-white rounded-3xl border border-rose-100 p-8 sm:p-12 text-center max-w-md mx-auto space-y-3 shadow-sm">
                   <div className="w-14 h-14 rounded-full bg-rose-50 text-rose-400 mx-auto flex items-center justify-center">
                     <Search size={24} />

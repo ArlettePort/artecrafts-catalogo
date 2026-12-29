@@ -10,25 +10,24 @@ import {
   Download,
   Upload,
   CheckCircle2,
-  AlertCircle,
   ShieldCheck,
 } from 'lucide-react';
-import { StoreSettings, AdminUser } from '../../types';
+import { StoreSettings, AdminUser, Product, Category } from '../../types';
 
 interface AdminSettingsProps {
   settings: StoreSettings;
   currentUser: AdminUser;
   onSaveSettings: (settings: StoreSettings) => void;
-  onResetDatabase: () => void;
-  allProductsCount: number;
+  products: Product[];
+  categories: Category[];
 }
 
 export const AdminSettings: React.FC<AdminSettingsProps> = ({
   settings,
   currentUser,
   onSaveSettings,
-  onResetDatabase,
-  allProductsCount,
+  products,
+  categories,
 }) => {
   const [storeName, setStoreName] = useState(settings.storeName);
   const [phone, setPhone] = useState(settings.phone);
@@ -41,7 +40,6 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
   const [shippingCost, setShippingCost] = useState(String(settings.shippingCost));
 
   const [isSavedToast, setIsSavedToast] = useState(false);
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,15 +59,11 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
 
   const handleExportBackup = () => {
     try {
-      const productsRaw = localStorage.getItem('artecrafts_db_products_v2') || '[]';
-      const categoriesRaw = localStorage.getItem('artecrafts_db_categories_v2') || '[]';
-      const settingsRaw = localStorage.getItem('artecrafts_db_settings_v2') || '{}';
-
       const backup = {
         exportedAt: new Date().toISOString(),
-        products: JSON.parse(productsRaw),
-        categories: JSON.parse(categoriesRaw),
-        settings: JSON.parse(settingsRaw),
+        products,
+        categories,
+        settings,
       };
 
       const blob = new Blob([JSON.stringify(backup, null, 2)], {
@@ -244,7 +238,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
         </h3>
 
         <p className="text-xs text-stone-500">
-          Actualmente tienes <strong>{allProductsCount} productos</strong> almacenados en la base de datos local.
+          Actualmente tienes <strong>{products.length} productos</strong> en la base de datos.
         </p>
 
         <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -256,50 +250,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
             <Download size={14} />
             <span>Descargar Respaldo JSON</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setShowResetConfirm(true)}
-            className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <RotateCcw size={14} />
-            <span>Restablecer a Datos Iniciales</span>
-          </button>
         </div>
-
-        {/* Reset confirmation modal */}
-        {showResetConfirm && (
-          <div className="p-4 rounded-2xl bg-red-50 border border-red-200 space-y-3 animate-fade-in text-xs">
-            <div className="flex items-start gap-2.5 text-red-800">
-              <AlertCircle size={18} className="shrink-0 mt-0.5" />
-              <div>
-                <strong className="block font-bold">¿Confirmar restablecimiento?</strong>
-                <span>
-                  Esto restaurará el catálogo con las 14 piezas iniciales y reajustará categorías. Los productos personalizados añadidos manualmente se reiniciarán.
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowResetConfirm(false)}
-                className="px-3 py-1.5 bg-white border border-stone-200 text-stone-700 rounded-lg font-semibold"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onResetDatabase();
-                  setShowResetConfirm(false);
-                }}
-                className="px-3 py-1.5 bg-red-600 text-white rounded-lg font-bold hover:bg-red-700"
-              >
-                Sí, Restablecer Todo
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Admin credentials info card */}

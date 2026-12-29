@@ -41,6 +41,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const subtotal = items.reduce(
     (sum, item) => sum + item.product.price * item.quantity,
@@ -78,18 +79,39 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     if (!opened) window.location.href = url;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customer.name.trim() || !customer.phone.trim()) return;
 
     setIsSubmitting(true);
+    setErrorMessage(null);
 
     const orderNumber = `AC-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    // Send the order first (the server recomputes prices and total), without waiting for the reply yet.
+    const saving = catalogStore.createOrder({
+      orderNumber,
+      customer,
+      items,
+      total,
+      notes: customer.notes,
+    });
 
     // Open WhatsApp right away, while the click still counts as a user action:
     // browsers (especially on phones) block windows opened later from a timer.
     if (customer.paymentMethod === 'whatsapp') {
       openWhatsAppOrder(orderNumber);
+    }
+
+    try {
+      await saving;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Inténtalo de nuevo.';
+      setErrorMessage(
+        `Tu pedido no quedó registrado en la tienda. ${reason} Si ya enviaste el mensaje de WhatsApp, te atenderemos por ahí.`
+      );
+      setIsSubmitting(false);
+      return;
     }
 
     // Confetti effect
@@ -99,28 +121,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       origin: { y: 0.6 },
       colors: ['#F472B6', '#FBCFE8', '#D4AF37', '#00E1D9'],
     });
-
-    setTimeout(() => {
-      setIsSubmitting(false);
-
-      // Register the order on the server (it recomputes prices and total)
-      catalogStore
-        .createOrder({
-          orderNumber,
-          customer,
-          items,
-          total,
-          notes: customer.notes,
-        })
-        .catch((error) => console.error('Order was not saved on the server:', error));
-
-      onOrderSuccess({
-        orderNumber,
-        customer,
-        items,
-        total,
-      });
-    }, 900);
+    setIsSubmitting(false);
+    onOrderSuccess({ orderNumber, customer, items, total });
   };
 
   return (
@@ -318,6 +320,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <span className="text-rose-600 text-base">${total.toFixed(2)}</span>
             </div>
           </div>
+
+          {errorMessage && (
+            <p role="alert" className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700">
+              {errorMessage}
+            </p>
+          )}
 
           {/* Submit Button */}
           <button

@@ -1,9 +1,6 @@
 import { Product, Category, StoreSettings, Order, CartItem, OrderCustomerInfo } from '../types';
-import { CATEGORIES as INITIAL_CATEGORIES, INITIAL_PRODUCTS } from '../data/products';
 import { api, ApiError } from './api';
 
-const STORAGE_KEY_PRODUCTS = 'artecrafts_db_products_v2';
-const STORAGE_KEY_CATEGORIES = 'artecrafts_db_categories_v2';
 const STORAGE_KEY_SETTINGS = 'artecrafts_db_settings_v2';
 const STORAGE_KEY_ORDERS = 'artecrafts_db_orders_v2';
 
@@ -24,25 +21,12 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   currencySymbol: '$',
 };
 
-// Ensure all initial products have the standard schema fields
-function normalizeInitialProducts(): Product[] {
-  const now = new Date().toISOString();
-  return INITIAL_PRODUCTS.map((p, idx) => ({
-    ...p,
-    mainImage: p.images[0] || '',
-    manageStock: p.manageStock !== undefined ? p.manageStock : true,
-    isAvailable: p.stock > 0,
-    status: p.status || 'published',
-    createdAt: p.createdAt || new Date(Date.now() - (15 - idx) * 86400000).toISOString(),
-    updatedAt: p.updatedAt || now,
-  }));
-}
-
-function normalizeInitialCategories(): Category[] {
-  return INITIAL_CATEGORIES.map((c) => ({
-    ...c,
-    status: c.status || 'active',
-  }));
+// Older versions kept template or outdated products in the browser: remove those copies.
+try {
+  localStorage.removeItem('artecrafts_db_products_v2');
+  localStorage.removeItem('artecrafts_db_categories_v2');
+} catch {
+  // storage unavailable
 }
 
 type StoreListener = () => void;
@@ -52,7 +36,7 @@ class CatalogStoreManager {
   private productsCache: Product[] | null = null;
   private categoriesCache: Category[] | null = null;
   private ordersCache: Order[] | null = null;
-  private apiAvailable = true;
+  public productsStatus: 'loading' | 'ready' | 'error' = 'loading';
 
   public subscribe(listener: StoreListener): () => void {
     this.listeners.add(listener);
@@ -73,51 +57,28 @@ class CatalogStoreManager {
 
   // PRODUCTS
   public async loadProductsFromAPI() {
-    if (!this.apiAvailable) return;
-    try {
-      const products = await api.getProducts();
-      this.productsCache = products;
-      this.saveProductsToStorage(products);
+    if (!this.productsCache) {
+      this.productsStatus = 'loading';
       this.notify();
+    }
+    try {
+      this.productsCache = await api.getProducts();
+      this.productsStatus = 'ready';
     } catch (error) {
       console.error('Failed to load products from API', error);
-      this.apiAvailable = false;
+      if (!this.productsCache) this.productsStatus = 'error';
     }
+    this.notify();
   }
 
   public getProducts(): Product[] {
-    if (this.productsCache) {
-      return this.productsCache.map((p) => ({
-        ...p,
-        mainImage: p.mainImage || (p.images && p.images[0]) || '',
-        status: p.status || 'published',
-        manageStock: p.manageStock !== undefined ? p.manageStock : true,
-        isAvailable: p.manageStock === false ? true : p.stock > 0,
-      }));
-    }
-
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY_PRODUCTS);
-      if (!raw) {
-        const initial = normalizeInitialProducts();
-        this.saveProductsToStorage(initial);
-        this.productsCache = initial;
-        return initial;
-      }
-      const parsed = JSON.parse(raw) as Product[];
-      this.productsCache = parsed;
-      return parsed.map((p) => ({
-        ...p,
-        mainImage: p.mainImage || (p.images && p.images[0]) || '',
-        status: p.status || 'published',
-        manageStock: p.manageStock !== undefined ? p.manageStock : true,
-        isAvailable: p.manageStock === false ? true : p.stock > 0,
-      }));
-    } catch {
-      const initial = normalizeInitialProducts();
-      this.productsCache = initial;
-      return initial;
-    }
+    return (this.productsCache || []).map((p) => ({
+      ...p,
+      mainImage: p.mainImage || (p.images && p.images[0]) || '',
+      status: p.status || 'published',
+      manageStock: p.manageStock !== undefined ? p.manageStock : true,
+      isAvailable: p.manageStock === false ? true : p.stock > 0,
+    }));
   }
 
   // Get only published products for public client catalog
@@ -129,14 +90,6 @@ class CatalogStoreManager {
 
   public getProductById(id: string): Product | undefined {
     return this.getProducts().find((p) => p.id === id);
-  }
-
-  private saveProductsToStorage(products: Product[]): void {
-    try {
-      localStorage.setItem(STORAGE_KEY_PRODUCTS, JSON.stringify(products));
-    } catch (e) {
-      console.error('Failed to save products to localStorage', e);
-    }
   }
 
   public async createProduct(data: Omit<Product, 'id' | 'createdAt' | 'updatedAt' | 'rating' | 'reviewsCount'>): Promise<Product> {
@@ -157,31 +110,14 @@ class CatalogStoreManager {
     };
 
     try {
-      // Try to save to API first (MongoDB)
       const savedProduct = await api.createProduct(newProduct);
-      const products = this.getProducts();
-      const updated = [savedProduct, ...products];
-      this.saveProductsToStorage(updated);
-      this.productsCache = updated;
-      this.updateCategoryCounts();
+      this.productsCache = [savedProduct, ...this.getProducts()];
       this.notify();
       return savedProduct;
     } catch (error) {
-      console.error('Failed to save product to API, saving to localStorage:', error);
+      console.error('Failed to save product:', error);
       this.rejectIfRefused(error);
-      // Fallback to localStorage
-      const newId = `prod-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-      const products = this.getProducts();
-      const localProduct: Product = {
-        ...newProduct,
-        id: newId,
-      };
-      const updated = [localProduct, ...products];
-      this.saveProductsToStorage(updated);
-      this.productsCache = updated;
-      this.updateCategoryCounts();
-      this.notify();
-      throw new Error('Producto guardado localmente, pero no se sincronizó con la base de datos. Verifica tu conexión a MongoDB.');
+      throw new Error('No se guardó el producto: no hay conexión con la base de datos. Inténtalo de nuevo.');
     }
   }
 
@@ -216,24 +152,15 @@ class CatalogStoreManager {
     };
 
     try {
-      // Try to update in API first (MongoDB)
       await api.updateProduct(id, updatedProduct);
       products[index] = updatedProduct;
-      this.saveProductsToStorage(products);
       this.productsCache = products;
-      this.updateCategoryCounts();
       this.notify();
       return updatedProduct;
     } catch (error) {
-      console.error('Failed to update product in API, updating localStorage:', error);
+      console.error('Failed to update product:', error);
       this.rejectIfRefused(error);
-      // Fallback to localStorage
-      products[index] = updatedProduct;
-      this.saveProductsToStorage(products);
-      this.productsCache = products;
-      this.updateCategoryCounts();
-      this.notify();
-      throw new Error('Producto actualizado localmente, pero no se sincronizó con la base de datos. Verifica tu conexión a MongoDB.');
+      throw new Error('No se guardaron los cambios: no hay conexión con la base de datos. Inténtalo de nuevo.');
     }
   }
 
@@ -243,22 +170,14 @@ class CatalogStoreManager {
     if (filtered.length === products.length) return false;
 
     try {
-      // Try to delete from API first (MongoDB)
       await api.deleteProduct(id);
-      this.saveProductsToStorage(filtered);
       this.productsCache = filtered;
-      this.updateCategoryCounts();
       this.notify();
       return true;
     } catch (error) {
-      console.error('Failed to delete product from API, updating localStorage:', error);
+      console.error('Failed to delete product:', error);
       this.rejectIfRefused(error);
-      // Fallback to localStorage
-      this.saveProductsToStorage(filtered);
-      this.productsCache = filtered;
-      this.updateCategoryCounts();
-      this.notify();
-      throw new Error('Producto eliminado localmente, pero no se sincronizó con la base de datos. Verifica tu conexión a MongoDB.');
+      throw new Error('No se eliminó el producto: no hay conexión con la base de datos. Inténtalo de nuevo.');
     }
   }
 
@@ -290,51 +209,20 @@ class CatalogStoreManager {
 
   // CATEGORIES
   public async loadCategoriesFromAPI() {
-    if (!this.apiAvailable) return;
     try {
-      const categories = await api.getCategories();
-      this.categoriesCache = categories;
-      this.saveCategoriesToStorage(categories);
+      this.categoriesCache = await api.getCategories();
       this.notify();
     } catch (error) {
       console.error('Failed to load categories from API', error);
-      this.apiAvailable = false;
     }
   }
 
   public getCategories(): Category[] {
-    if (this.categoriesCache) {
-      return this.categoriesCache;
-    }
-
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY_CATEGORIES);
-      if (!raw) {
-        const initial = normalizeInitialCategories();
-        this.saveCategoriesToStorage(initial);
-        this.categoriesCache = initial;
-        return initial;
-      }
-      const parsed = JSON.parse(raw) as Category[];
-      this.categoriesCache = parsed;
-      return parsed;
-    } catch {
-      const initial = normalizeInitialCategories();
-      this.categoriesCache = initial;
-      return initial;
-    }
+    return [...(this.categoriesCache || [])];
   }
 
   public getActiveCategories(): Category[] {
     return this.getCategories().filter((c) => c.status !== 'inactive');
-  }
-
-  private saveCategoriesToStorage(categories: Category[]): void {
-    try {
-      localStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(categories));
-    } catch (e) {
-      console.error('Failed to save categories to localStorage', e);
-    }
   }
 
   public async createCategory(data: Omit<Category, 'id' | 'itemCount'> & { id?: string }): Promise<Category> {
@@ -347,26 +235,14 @@ class CatalogStoreManager {
     };
 
     try {
-      // Try to save to API first (MongoDB)
       const savedCategory = await api.createCategory(newCategory);
-      const categories = this.getCategories();
-      const updated = [...categories, savedCategory];
-      this.saveCategoriesToStorage(updated);
-      this.categoriesCache = updated;
-      this.updateCategoryCounts();
+      this.categoriesCache = [...this.getCategories(), savedCategory];
       this.notify();
       return savedCategory;
     } catch (error) {
-      console.error('Failed to save category to API, saving to localStorage:', error);
+      console.error('Failed to save category:', error);
       this.rejectIfRefused(error);
-      // Fallback to localStorage
-      const categories = this.getCategories();
-      const updated = [...categories, newCategory];
-      this.saveCategoriesToStorage(updated);
-      this.categoriesCache = updated;
-      this.updateCategoryCounts();
-      this.notify();
-      throw new Error('Categoría guardada localmente, pero no se sincronizó con la base de datos. Verifica tu conexión a MongoDB.');
+      throw new Error('No se guardó la categoría: no hay conexión con la base de datos. Inténtalo de nuevo.');
     }
   }
 
@@ -378,22 +254,15 @@ class CatalogStoreManager {
     const updatedCategory = { ...categories[index], ...updates };
 
     try {
-      // Try to update in API first (MongoDB)
       await api.updateCategory(id, updatedCategory);
       categories[index] = updatedCategory;
-      this.saveCategoriesToStorage(categories);
       this.categoriesCache = categories;
       this.notify();
       return updatedCategory;
     } catch (error) {
-      console.error('Failed to update category in API, updating localStorage:', error);
+      console.error('Failed to update category:', error);
       this.rejectIfRefused(error);
-      // Fallback to localStorage
-      categories[index] = updatedCategory;
-      this.saveCategoriesToStorage(categories);
-      this.categoriesCache = categories;
-      this.notify();
-      throw new Error('Categoría actualizada localmente, pero no se sincronizó con la base de datos. Verifica tu conexión a MongoDB.');
+      throw new Error('No se guardaron los cambios: no hay conexión con la base de datos. Inténtalo de nuevo.');
     }
   }
 
@@ -404,20 +273,14 @@ class CatalogStoreManager {
     if (filtered.length === categories.length) return false;
 
     try {
-      // Try to delete from API first (MongoDB)
       await api.deleteCategory(id);
-      this.saveCategoriesToStorage(filtered);
       this.categoriesCache = filtered;
       this.notify();
       return true;
     } catch (error) {
-      console.error('Failed to delete category from API, updating localStorage:', error);
+      console.error('Failed to delete category:', error);
       this.rejectIfRefused(error);
-      // Fallback to localStorage
-      this.saveCategoriesToStorage(filtered);
-      this.categoriesCache = filtered;
-      this.notify();
-      throw new Error('Categoría eliminada localmente, pero no se sincronizó con la base de datos. Verifica tu conexión a MongoDB.');
+      throw new Error('No se eliminó la categoría: no hay conexión con la base de datos. Inténtalo de nuevo.');
     }
   }
 
@@ -427,23 +290,6 @@ class CatalogStoreManager {
     return this.updateCategory(id, {
       status: cat.status === 'active' ? 'inactive' : 'active',
     });
-  }
-
-  private updateCategoryCounts() {
-    const products = this.getProducts().filter((p) => p.status === 'published' || !p.status);
-    const categories = this.getCategories();
-
-    const counts: Record<string, number> = { todos: products.length };
-    products.forEach((p) => {
-      counts[p.category] = (counts[p.category] || 0) + 1;
-    });
-
-    const updated = categories.map((c) => ({
-      ...c,
-      itemCount: c.id === 'todos' ? products.length : counts[c.id] || 0,
-    }));
-
-    this.saveCategoriesToStorage(updated);
   }
 
   // SETTINGS
@@ -616,17 +462,6 @@ class CatalogStoreManager {
     return this.subscribe(handler);
   }
 
-  // RESET TO DEFAULTS
-  public resetToDefaults(): void {
-    const initialProds = normalizeInitialProducts();
-    const initialCats = normalizeInitialCategories();
-    this.saveProductsToStorage(initialProds);
-    this.saveCategoriesToStorage(initialCats);
-    this.saveSettings(DEFAULT_STORE_SETTINGS);
-    this.updateCategoryCounts();
-    this.notify();
-  }
-
   // Aliases for convenience
   public addProduct = this.createProduct.bind(this);
   public addCategory = this.createCategory.bind(this);
@@ -634,7 +469,6 @@ class CatalogStoreManager {
   public toggleFeatured = this.toggleProductFeatured.bind(this);
   public toggleNew = this.toggleProductNew.bind(this);
   public updateSettings = this.saveSettings.bind(this);
-  public resetToInitial = this.resetToDefaults.bind(this);
 
   public subscribeProducts(cb: (products: Product[]) => void): () => void {
     const handler = () => cb(this.getProducts());

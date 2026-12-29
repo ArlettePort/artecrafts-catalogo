@@ -22,7 +22,7 @@ function getToken(): string {
   }
 }
 
-async function request(path: string, options: { method?: string; body?: unknown } = {}) {
+async function request(path: string, options: { method?: string; body?: unknown; keepalive?: boolean } = {}) {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -31,6 +31,7 @@ async function request(path: string, options: { method?: string; body?: unknown 
   const response = await fetch(`${API_URL}${path}`, {
     method: options.method || 'GET',
     headers,
+    keepalive: options.keepalive,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 
@@ -71,7 +72,8 @@ export const api = {
 
   // Orders (creating is public; reading and changing require an admin token)
   getOrders: () => request('/api/orders'),
-  createOrder: (order: any) => request('/api/orders', { method: 'POST', body: order }),
+  // keepalive: the order still arrives if WhatsApp replaces this page right after sending it.
+  createOrder: (order: any) => request('/api/orders', { method: 'POST', body: order, keepalive: true }),
   updateOrder: (id: string, order: any) =>
     request(withId('/api/orders', id), { method: 'PUT', body: order }),
   deleteOrder: (id: string) => request(withId('/api/orders', id), { method: 'DELETE' }),
