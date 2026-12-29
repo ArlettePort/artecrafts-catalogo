@@ -12,14 +12,14 @@ import {
   CheckCircle2,
   ShieldCheck,
 } from 'lucide-react';
-import { StoreSettings, AdminUser, Product, Category } from '../../types';
+import { StoreSettings, AdminUser, Product } from '../../types';
+import { api } from '../../services/api';
 
 interface AdminSettingsProps {
   settings: StoreSettings;
   currentUser: AdminUser;
   onSaveSettings: (settings: StoreSettings) => void;
   products: Product[];
-  categories: Category[];
 }
 
 export const AdminSettings: React.FC<AdminSettingsProps> = ({
@@ -27,7 +27,6 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
   currentUser,
   onSaveSettings,
   products,
-  categories,
 }) => {
   const [storeName, setStoreName] = useState(settings.storeName);
   const [phone, setPhone] = useState(settings.phone);
@@ -40,6 +39,8 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
   const [shippingCost, setShippingCost] = useState(String(settings.shippingCost));
 
   const [isSavedToast, setIsSavedToast] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,11 +58,21 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
     setTimeout(() => setIsSavedToast(false), 3000);
   };
 
-  const handleExportBackup = () => {
+  const handleExportBackup = async () => {
+    setIsExporting(true);
+    setExportError(null);
     try {
+      // Read again from the database: the list in memory may still be the visitors' one,
+      // with links instead of photos and without hidden products.
+      const [allProducts, categories] = await Promise.all([api.getProducts(), api.getCategories()]);
+      const isLink = (photo?: string) => !!photo?.includes('/api/image?');
+      if (allProducts.some((p: Product) => isLink(p.mainImage) || p.images?.some(isLink))) {
+        throw new Error('Tu sesión ya no es válida. Cierra sesión, vuelve a entrar e inténtalo de nuevo.');
+      }
+
       const backup = {
         exportedAt: new Date().toISOString(),
-        products,
+        products: allProducts,
         categories,
         settings,
       };
@@ -77,6 +88,11 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
       URL.revokeObjectURL(url);
     } catch (e) {
       console.error('Error exporting backup', e);
+      setExportError(
+        `No se descargó el respaldo. ${e instanceof Error ? e.message : 'Inténtalo de nuevo.'}`
+      );
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -245,12 +261,18 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
           <button
             type="button"
             onClick={handleExportBackup}
+            disabled={isExporting}
             className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Download size={14} />
-            <span>Descargar Respaldo JSON</span>
+            <span>{isExporting ? 'Preparando respaldo...' : 'Descargar Respaldo JSON'}</span>
           </button>
         </div>
+        {exportError && (
+          <p role="alert" className="text-xs text-red-700">
+            {exportError}
+          </p>
+        )}
       </div>
 
       {/* Admin credentials info card */}

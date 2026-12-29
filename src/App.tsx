@@ -687,7 +687,6 @@ export default function App() {
               showToast('Configuración de la tienda guardada.');
             }}
             products={products}
-            categories={categories}
           />
         )}
 
