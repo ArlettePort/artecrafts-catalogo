@@ -347,6 +347,9 @@ export default function App() {
       });
   }, [publicProducts, filters]);
 
+  // The admin also receives inactive categories: never show them in the store.
+  const activeCategories = categories.filter((c) => c.status !== 'inactive');
+
   const activeFilterCount = [
     filters.category !== 'todos',
     filters.maxPrice < DEFAULT_FILTERS.maxPrice,
@@ -390,18 +393,18 @@ export default function App() {
     AuthService.logout();
     setAdminUser(null);
     setAppMode('catalog');
-    // Forget customer orders and hidden/draft products on this device.
+    // Forget customer orders, hidden/draft products and inactive categories on this device.
     CatalogStore.clearOrders();
-    CatalogStore.loadProductsFromAPI();
+    loadCatalog();
     showToast('Sesión de administrador cerrada.');
   };
 
-  // After login, reload with the admin token: includes hidden/draft products and orders.
+  // After login, reload with the admin token: includes hidden/draft products, inactive categories and orders.
   const handleAdminLoginSuccess = (user: AdminUser, welcome = true) => {
     setAdminUser(user);
     setAppMode('admin');
     if (welcome) showToast(`Bienvenida al panel, ${user.name}`);
-    CatalogStore.loadProductsFromAPI();
+    loadCatalog();
     CatalogStore.loadOrdersFromAPI();
   };
 
@@ -779,7 +782,7 @@ export default function App() {
         isAdminAuthenticated={AuthService.isAuthenticated()}
         favoritesCount={favorites.length}
         cartCount={totalCartCount}
-        categories={categories}
+        categories={activeCategories}
       />
 
       {/* Main Customer Body */}
@@ -835,7 +838,7 @@ export default function App() {
               </div>
 
               <CategoryList
-                categories={categories.filter((c) => c.status !== 'inactive')}
+                categories={activeCategories}
                 selectedCategoryId={filters.category}
                 onSelectCategory={handleSelectCategory}
               />
@@ -1105,7 +1108,7 @@ export default function App() {
         filters={filters}
         onApplyFilters={setFilters}
         onResetFilters={() => setFilters(DEFAULT_FILTERS)}
-        categories={categories}
+        categories={activeCategories}
       />
 
       {/* Floating User Toast Feedback */}

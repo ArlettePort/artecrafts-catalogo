@@ -1,6 +1,7 @@
 import {
   applyCors,
   cleanBody,
+  getAdmin,
   idFilter,
   queryString,
   requireAdmin,
@@ -14,8 +15,10 @@ export default async (req, res) => {
 
   try {
     if (req.method === 'GET') {
+      // The admin panel also needs the inactive ones, to reactivate them.
+      const query = getAdmin(req) ? {} : { status: 'active' };
       const categories = await withCollection('categories', (col) =>
-        col.find({ status: 'active' }).sort({ createdAt: 1 }).toArray()
+        col.find(query).sort({ createdAt: 1 }).toArray()
       );
       return res.status(200).json(categories.map(withId));
     }

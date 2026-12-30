@@ -64,7 +64,11 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
     try {
       // Read again from the database: the list in memory may still be the visitors' one,
       // with links instead of photos and without hidden products.
-      const [allProducts, categories] = await Promise.all([api.getProducts(), api.getCategories()]);
+      const [allProducts, categories, orders] = await Promise.all([
+        api.getProducts(),
+        api.getCategories(),
+        api.getOrders(),
+      ]);
       const isLink = (photo?: string) => !!photo?.includes('/api/image?');
       if (allProducts.some((p: Product) => isLink(p.mainImage) || p.images?.some(isLink))) {
         throw new Error('Tu sesión ya no es válida. Cierra sesión, vuelve a entrar e inténtalo de nuevo.');
@@ -74,6 +78,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
         exportedAt: new Date().toISOString(),
         products: allProducts,
         categories,
+        orders,
         settings,
       };
 
@@ -255,6 +260,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
 
         <p className="text-xs text-stone-500">
           Actualmente tienes <strong>{products.length} productos</strong> en la base de datos.
+          El respaldo incluye los pedidos con datos de tus clientes: guárdalo en un lugar privado.
         </p>
 
         <div className="flex flex-wrap items-center gap-3 pt-1">

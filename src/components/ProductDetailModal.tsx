@@ -260,13 +260,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               )}
 
               {/* Materials & Details */}
-              {product.materials && (
+              {(product.materials || product.dimensions) && (
                 <div className="pt-2 border-t border-rose-50">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1.5">
                     Detalles Artesanales:
                   </h4>
                   <div className="text-xs text-stone-600 space-y-0.5">
-                    {product.materials.map((mat, i) => (
+                    {product.materials?.map((mat, i) => (
                       <p key={i} className="flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" />
                         {mat}

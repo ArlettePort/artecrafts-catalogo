@@ -34,11 +34,16 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
 }) => {
   const isEditing = !!initialProduct;
 
+  // Active categories, plus the product's own one even if it was deactivated later
+  const validCategories = categories.filter(
+    (c) => c.id !== 'todos' && (c.status !== 'inactive' || c.id === initialProduct?.category)
+  );
+
   // Form states
   const [name, setName] = useState(initialProduct?.name || '');
   const [description, setDescription] = useState(initialProduct?.description || '');
   const [shortDescription, setShortDescription] = useState(initialProduct?.shortDescription || '');
-  const [category, setCategory] = useState(initialProduct?.category || (categories[1]?.id || categories[0]?.id || ''));
+  const [category, setCategory] = useState(initialProduct?.category || validCategories[0]?.id || '');
   const [price, setPrice] = useState<string>(initialProduct?.price ? String(initialProduct.price) : '');
   const [originalPrice, setOriginalPrice] = useState<string>(initialProduct?.originalPrice ? String(initialProduct.originalPrice) : '');
   
@@ -85,8 +90,6 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Active categories only (exclude 'todos')
-  const validCategories = categories.filter((c) => c.id !== 'todos' && c.status !== 'inactive');
 
   // Handle image files (both from input or drag-and-drop)
   const processFiles = async (files: FileList | File[]) => {
@@ -229,17 +232,18 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
 
     const materialsArray = materialsInput
       ? materialsInput.split(',').map((m) => m.trim()).filter(Boolean)
-      : undefined;
+      : null;
 
     const mainImg = images[mainImageIndex] || images[0];
 
+    // null, not undefined: JSON drops undefined and the database would keep the old value.
     const productPayload: Omit<Product, 'id' | 'createdAt' | 'updatedAt' | 'rating' | 'reviewsCount'> = {
       name: name.trim(),
       description: description.trim(),
       shortDescription: shortDescription.trim() || name.trim(),
       category,
       price: parsedPrice,
-      originalPrice: originalPrice ? parseFloat(originalPrice) : undefined,
+      originalPrice: originalPrice ? parseFloat(originalPrice) : null,
       mainImage: mainImg,
       images,
       stock: manageStock ? parsedStock : 0,
@@ -248,7 +252,7 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
       isFeatured,
       isNew,
       materials: materialsArray,
-      dimensions: dimensions.trim() || undefined,
+      dimensions: dimensions.trim() || null,
       variants: variantsType && variantsInput
         ? {
             type: variantsType,
@@ -258,7 +262,7 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
               inStock: true,
             })),
           }
-        : undefined,
+        : null,
     };
 
     onSave(productPayload, initialProduct?.id);

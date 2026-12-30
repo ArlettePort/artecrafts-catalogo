@@ -272,7 +272,11 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                       </div>
 
                       <button
-                        onClick={() => onDeleteOrder(order.id)}
+                        onClick={() => {
+                          if (window.confirm(`¿Eliminar el pedido ${order.orderNumber} de ${order.customer.name}? No se puede deshacer.`)) {
+                            onDeleteOrder(order.id);
+                          }
+                        }}
                         className="w-full mt-3 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
                       >
                         <Trash2 size={14} />

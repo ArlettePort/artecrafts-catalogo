@@ -246,7 +246,11 @@ export const AdminCategories: React.FC<AdminCategoriesProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => onDeleteCategory(category.id)}
+                        onClick={() => {
+                          if (window.confirm(`¿Eliminar la categoría "${category.name}"? Sus productos no se borran, pero quedarán sin categoría.`)) {
+                            onDeleteCategory(category.id);
+                          }
+                        }}
                         className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
                         title="Eliminar categoría"
                       >
