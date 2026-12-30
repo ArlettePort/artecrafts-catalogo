@@ -86,6 +86,10 @@ export const api = {
     request(withId('/api/orders', id), { method: 'PUT', body: order }),
   deleteOrder: (id: string) => request(withId('/api/orders', id), { method: 'DELETE' }),
 
+  // Store settings (reading is public; changing requires an admin token)
+  getSettings: () => request('/api/settings'),
+  updateSettings: (settings: any) => request('/api/settings', { method: 'PUT', body: settings }),
+
   // Auth
   login: (email: string, password: string) =>
     request('/api/auth', { method: 'POST', body: { email, password } }),

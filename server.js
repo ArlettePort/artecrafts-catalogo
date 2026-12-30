@@ -10,6 +10,7 @@ import categories from './api/categories.js';
 import orders from './api/orders.js';
 import health from './api/health.js';
 import image from './api/image.js';
+import settings from './api/settings.js';
 
 dotenv.config({ path: '.env.local' });
 
@@ -36,6 +37,7 @@ app.all('/api/categories', wrap(categories));
 app.all('/api/orders', wrap(orders));
 app.all('/api/health', wrap(health));
 app.all('/api/image', wrap(image));
+app.all('/api/settings', wrap(settings));
 
 app.listen(PORT, () => {
   console.log(`\n✅ API local en http://localhost:${PORT}`);

@@ -1,25 +1,7 @@
-import { Product, Category, StoreSettings, Order, CartItem, OrderCustomerInfo } from '../types';
+import { Product, Category, Order, CartItem, OrderCustomerInfo, StoreSettings } from '../types';
 import { api, ApiError } from './api';
 
-const STORAGE_KEY_SETTINGS = 'artecrafts_db_settings_v2';
 const STORAGE_KEY_ORDERS = 'artecrafts_db_orders_v2';
-
-// Number that receives customers' WhatsApp orders, in international format without "+" or
-// spaces (Ecuador 593 + 0993255330 without its leading 0). Store settings live only in each
-// browser's localStorage, so this constant (not the admin settings field) is what customers use.
-export const STORE_WHATSAPP_NUMBER = '593993255330';
-
-export const DEFAULT_STORE_SETTINGS: StoreSettings = {
-  storeName: 'ArteCrafts',
-  phone: '+593 99 325 5330',
-  whatsappNumber: STORE_WHATSAPP_NUMBER,
-  email: 'contacto@artecrafts.com',
-  address: 'Av. Artesanos 240, Coyoacán',
-  freeShippingThreshold: 45,
-  shippingCost: 4.5,
-  currency: 'USD',
-  currencySymbol: '$',
-};
 
 // Older versions kept template or outdated products in the browser: remove those copies.
 try {
@@ -36,6 +18,7 @@ class CatalogStoreManager {
   private productsCache: Product[] | null = null;
   private categoriesCache: Category[] | null = null;
   private ordersCache: Order[] | null = null;
+  private settingsCache: StoreSettings | null = null;
   public productsStatus: 'loading' | 'ready' | 'error' = 'loading';
 
   public subscribe(listener: StoreListener): () => void {
@@ -292,23 +275,28 @@ class CatalogStoreManager {
     });
   }
 
-  // SETTINGS
-  public getSettings(): StoreSettings {
+  // SETTINGS (null until they arrive from the server)
+  public async loadSettingsFromAPI() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
-      if (!raw) return DEFAULT_STORE_SETTINGS;
-      return { ...DEFAULT_STORE_SETTINGS, ...JSON.parse(raw) };
-    } catch {
-      return DEFAULT_STORE_SETTINGS;
+      this.settingsCache = await api.getSettings();
+      this.notify();
+    } catch (error) {
+      console.error('Failed to load settings from API', error);
     }
   }
 
-  public saveSettings(settings: StoreSettings): void {
+  public getSettings(): StoreSettings | null {
+    return this.settingsCache;
+  }
+
+  public async saveSettings(settings: StoreSettings): Promise<void> {
     try {
-      localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+      this.settingsCache = await api.updateSettings(settings);
       this.notify();
-    } catch (e) {
-      console.error('Failed to save settings', e);
+    } catch (error) {
+      console.error('Failed to save settings:', error);
+      this.rejectIfRefused(error);
+      throw new Error('No se guardaron los cambios: no hay conexión con la base de datos. Inténtalo de nuevo.');
     }
   }
 
@@ -468,7 +456,6 @@ class CatalogStoreManager {
   public toggleStatus = this.toggleProductStatus.bind(this);
   public toggleFeatured = this.toggleProductFeatured.bind(this);
   public toggleNew = this.toggleProductNew.bind(this);
-  public updateSettings = this.saveSettings.bind(this);
 
   public subscribeProducts(cb: (products: Product[]) => void): () => void {
     const handler = () => cb(this.getProducts());
@@ -480,7 +467,7 @@ class CatalogStoreManager {
     return this.subscribe(handler);
   }
 
-  public subscribeSettings(cb: (settings: StoreSettings) => void): () => void {
+  public subscribeSettings(cb: (settings: StoreSettings | null) => void): () => void {
     const handler = () => cb(this.getSettings());
     return this.subscribe(handler);
   }

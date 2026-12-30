@@ -7,13 +7,15 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { CartItem, OrderCustomerInfo } from '../types';
-import { catalogStore, STORE_WHATSAPP_NUMBER } from '../services/catalogStore';
+import { CartItem, OrderCustomerInfo, StoreSettings } from '../types';
+import { catalogStore } from '../services/catalogStore';
+import { shippingFor } from '../../lib/settings.js';
 
 interface CheckoutModalProps {
   isOpen: boolean;
   onClose: () => void;
   items: CartItem[];
+  settings: StoreSettings;
   onOrderSuccess: (orderData: {
     orderNumber: string;
     customer: OrderCustomerInfo;
@@ -26,6 +28,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   isOpen,
   onClose,
   items,
+  settings,
   onOrderSuccess,
 }) => {
   if (!isOpen) return null;
@@ -47,7 +50,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     (sum, item) => sum + item.product.price * item.quantity,
     0
   );
-  const shipping = subtotal >= 45.0 ? 0 : 4.5;
+  const shipping = shippingFor(subtotal, settings);
   const total = subtotal + shipping;
 
   // Opens a chat with the store's WhatsApp number, pre-filled with the order summary.
@@ -73,7 +76,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         `\n¿Me indican los detalles para coordinar el pago y envío? Muchas gracias.`
     );
 
-    const url = `https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${message}`;
+    const url = `https://wa.me/${settings.whatsappNumber}?text=${message}`;
     const opened = window.open(url, '_blank');
     // If the browser still blocked the new tab, go to WhatsApp in this tab instead.
     if (!opened) window.location.href = url;

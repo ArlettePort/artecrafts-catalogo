@@ -9,25 +9,26 @@ import {
   Sparkles,
   ShieldCheck,
 } from 'lucide-react';
-import { CartItem } from '../types';
+import { CartItem, StoreSettings } from '../types';
 import { maxQuantity } from '../utils/stock';
+import { shippingFor } from '../../lib/settings.js';
 
 interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   items: CartItem[];
+  settings: StoreSettings;
   onUpdateQuantity: (productId: string, quantity: number, variant?: string) => void;
   onRemoveItem: (productId: string, variant?: string) => void;
   onProceedToCheckout: () => void;
   onContinueShopping: () => void;
 }
 
-const FREE_SHIPPING_THRESHOLD = 45.0;
-
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
   onClose,
   items,
+  settings,
   onUpdateQuantity,
   onRemoveItem,
   onProceedToCheckout,
@@ -40,9 +41,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     0
   );
 
-  const amountForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
-  const freeShippingProgress = Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100);
-  const shippingCost = subtotal >= FREE_SHIPPING_THRESHOLD || subtotal === 0 ? 0 : 4.5;
+  const amountForFreeShipping = Math.max(0, settings.freeShippingThreshold - subtotal);
+  const freeShippingProgress =
+    amountForFreeShipping === 0 ? 100 : (subtotal / settings.freeShippingThreshold) * 100;
+  const shippingCost = subtotal === 0 ? 0 : shippingFor(subtotal, settings);
   const total = subtotal + shippingCost;
 
   return (

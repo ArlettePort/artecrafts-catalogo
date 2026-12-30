@@ -90,7 +90,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       id: 'settings' as AdminTab,
       label: 'Configuración',
       icon: Sliders,
-      desc: 'Datos de tienda',
+      desc: 'Envío, WhatsApp y respaldo',
     },
   ];
 
@@ -111,7 +111,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       case 'inventory':
         return 'Control de Stock e Inventario';
       case 'settings':
-        return 'Configuración de Tienda';
+        return 'Configuración';
       default:
         return 'Administración';
     }

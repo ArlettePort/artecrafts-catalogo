@@ -27,8 +27,8 @@ import {
   OrderCustomerInfo,
   AdminSection,
   AdminUser,
-  StoreSettings,
   Order,
+  StoreSettings,
 } from './types';
 import { BrandLogo } from './components/BrandLogo';
 import { Header } from './components/Header';
@@ -61,6 +61,7 @@ import { AdminProductPreviewModal } from './components/admin/AdminProductPreview
 import { CatalogStore } from './services/catalogStore';
 import { AuthService } from './services/authService';
 import { maxQuantity } from './utils/stock';
+import { DEFAULT_SETTINGS } from '../lib/settings.js';
 
 const DEFAULT_FILTERS: FilterState = {
   searchQuery: '',
@@ -92,7 +93,8 @@ export default function App() {
   const [productsStatus, setProductsStatus] = useState(CatalogStore.productsStatus);
   const [categories, setCategories] = useState<Category[]>(() => CatalogStore.getCategories());
   const [orders, setOrders] = useState<Order[]>(() => CatalogStore.getOrders());
-  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => CatalogStore.getSettings());
+
+  const [storeSettings, setStoreSettings] = useState<StoreSettings | null>(() => CatalogStore.getSettings());
 
   // Admin form/modal states
   const [isCreatingProduct, setIsCreatingProduct] = useState(false);
@@ -156,9 +158,7 @@ export default function App() {
     const unsubOrders = CatalogStore.subscribeOrders((updated) => {
       setOrders(updated);
     });
-    const unsubSettings = CatalogStore.subscribeSettings((updated) => {
-      setStoreSettings(updated);
-    });
+    const unsubSettings = CatalogStore.subscribeSettings(setStoreSettings);
 
     return () => {
       unsubProducts();
@@ -170,6 +170,7 @@ export default function App() {
 
   // Load data from API on app start
   useEffect(() => {
+    CatalogStore.loadSettingsFromAPI();
     const loadFromAPI = async () => {
       try {
         await loadCatalog();
@@ -535,6 +536,15 @@ export default function App() {
     }
   };
 
+  const handleSaveSettings = async (settings: StoreSettings) => {
+    try {
+      await CatalogStore.saveSettings(settings);
+      showToast('Datos de la tienda guardados.');
+    } catch (error) {
+      showToast(`❌ Error: ${error instanceof Error ? error.message : 'No se pudo guardar'}`);
+    }
+  };
+
   const handleDeleteOrder = async (orderId: string) => {
     try {
       await CatalogStore.deleteOrder(orderId);
@@ -709,11 +719,8 @@ export default function App() {
         {adminSection === 'settings' && (
           <AdminSettings
             settings={storeSettings}
+            onSaveSettings={handleSaveSettings}
             currentUser={adminUser}
-            onSaveSettings={(updated) => {
-              CatalogStore.updateSettings(updated);
-              showToast('Configuración de la tienda guardada.');
-            }}
             products={products}
           />
         )}
@@ -1075,7 +1082,10 @@ export default function App() {
         items={cart}
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveCartItem}
+        settings={storeSettings ?? DEFAULT_SETTINGS}
         onProceedToCheckout={() => {
+          // The page may have been open for hours: use the current shipping price and WhatsApp number.
+          CatalogStore.loadSettingsFromAPI();
           setIsCartOpen(false);
           setIsCheckoutOpen(true);
         }}
@@ -1087,6 +1097,7 @@ export default function App() {
         isOpen={isCheckoutOpen}
         onClose={() => setIsCheckoutOpen(false)}
         items={cart}
+        settings={storeSettings ?? DEFAULT_SETTINGS}
         onOrderSuccess={(orderData) => {
           setIsCheckoutOpen(false);
           setCart([]);

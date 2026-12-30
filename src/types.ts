@@ -90,6 +90,13 @@ export interface AdminUser {
 
 export type AdminSection = 'dashboard' | 'products' | 'categories' | 'orders' | 'inventory' | 'settings';
 
+// Editable in the admin panel; rules and default values live in lib/settings.js.
+export interface StoreSettings {
+  whatsappNumber: string;
+  shippingCost: number;
+  freeShippingThreshold: number;
+}
+
 export interface Order {
   id: string;
   orderNumber: string;
@@ -100,16 +107,4 @@ export interface Order {
   createdAt: string;
   updatedAt: string;
   notes?: string;
-}
-
-export interface StoreSettings {
-  storeName: string;
-  phone: string;
-  whatsappNumber: string;
-  email: string;
-  address: string;
-  freeShippingThreshold: number;
-  shippingCost: number;
-  currency: string;
-  currencySymbol: string;
 }

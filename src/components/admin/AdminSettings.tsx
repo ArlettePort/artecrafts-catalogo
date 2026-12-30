@@ -1,62 +1,103 @@
 import React, { useState } from 'react';
-import {
-  Sliders,
-  Store,
-  Phone,
-  MessageCircle,
-  Truck,
-  RotateCcw,
-  Save,
-  Download,
-  Upload,
-  CheckCircle2,
-  ShieldCheck,
-} from 'lucide-react';
-import { StoreSettings, AdminUser, Product } from '../../types';
+import { RotateCcw, Download, ShieldCheck, Save, Store } from 'lucide-react';
+import { AdminUser, Product, StoreSettings } from '../../types';
 import { api } from '../../services/api';
 
 interface AdminSettingsProps {
-  settings: StoreSettings;
+  settings: StoreSettings | null;
+  onSaveSettings: (settings: StoreSettings) => Promise<void>;
   currentUser: AdminUser;
-  onSaveSettings: (settings: StoreSettings) => void;
   products: Product[];
 }
 
+const StoreSettingsForm: React.FC<{
+  settings: StoreSettings;
+  onSave: (settings: StoreSettings) => Promise<void>;
+}> = ({ settings, onSave }) => {
+  const [whatsappNumber, setWhatsappNumber] = useState(`+${settings.whatsappNumber}`);
+  const [shippingCost, setShippingCost] = useState(String(settings.shippingCost));
+  const [freeShippingThreshold, setFreeShippingThreshold] = useState(String(settings.freeShippingThreshold));
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSaving(true);
+    await onSave({
+      whatsappNumber,
+      shippingCost: Number(shippingCost),
+      freeShippingThreshold: Number(freeShippingThreshold),
+    });
+    setIsSaving(false);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label htmlFor="settings-whatsapp" className="block font-bold uppercase tracking-wider text-stone-700 mb-1.5">
+            WhatsApp para pedidos
+          </label>
+          <input
+            id="settings-whatsapp"
+            type="tel"
+            required
+            value={whatsappNumber}
+            onChange={(e) => setWhatsappNumber(e.target.value)}
+            className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400"
+          />
+        </div>
+        <div>
+          <label htmlFor="settings-shipping" className="block font-bold uppercase tracking-wider text-stone-700 mb-1.5">
+            Costo de envío ($)
+          </label>
+          <input
+            id="settings-shipping"
+            type="number"
+            min="0"
+            step="0.01"
+            required
+            value={shippingCost}
+            onChange={(e) => setShippingCost(e.target.value)}
+            className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400"
+          />
+        </div>
+        <div>
+          <label htmlFor="settings-free-shipping" className="block font-bold uppercase tracking-wider text-stone-700 mb-1.5">
+            Envío gratis desde ($)
+          </label>
+          <input
+            id="settings-free-shipping"
+            type="number"
+            min="0"
+            step="0.01"
+            required
+            value={freeShippingThreshold}
+            onChange={(e) => setFreeShippingThreshold(e.target.value)}
+            className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400"
+          />
+        </div>
+      </div>
+      <button
+        type="submit"
+        id="settings-save-btn"
+        disabled={isSaving}
+        className="px-5 py-2.5 bg-rose-500 hover:bg-rose-600 disabled:opacity-60 text-white rounded-xl font-bold shadow-sm flex items-center gap-1.5 cursor-pointer"
+      >
+        <Save size={15} />
+        <span>{isSaving ? 'Guardando...' : 'Guardar Cambios'}</span>
+      </button>
+    </form>
+  );
+};
+
 export const AdminSettings: React.FC<AdminSettingsProps> = ({
   settings,
-  currentUser,
   onSaveSettings,
+  currentUser,
   products,
 }) => {
-  const [storeName, setStoreName] = useState(settings.storeName);
-  const [phone, setPhone] = useState(settings.phone);
-  const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber);
-  const [email, setEmail] = useState(settings.email);
-  const [address, setAddress] = useState(settings.address);
-  const [freeShippingThreshold, setFreeShippingThreshold] = useState(
-    String(settings.freeShippingThreshold)
-  );
-  const [shippingCost, setShippingCost] = useState(String(settings.shippingCost));
-
-  const [isSavedToast, setIsSavedToast] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSaveSettings({
-      ...settings,
-      storeName: storeName.trim(),
-      phone: phone.trim(),
-      whatsappNumber: whatsappNumber.trim(),
-      email: email.trim(),
-      address: address.trim(),
-      freeShippingThreshold: parseFloat(freeShippingThreshold) || 45,
-      shippingCost: parseFloat(shippingCost) || 4.5,
-    });
-    setIsSavedToast(true);
-    setTimeout(() => setIsSavedToast(false), 3000);
-  };
 
   const handleExportBackup = async () => {
     setIsExporting(true);
@@ -64,10 +105,11 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
     try {
       // Read again from the database: the list in memory may still be the visitors' one,
       // with links instead of photos and without hidden products.
-      const [allProducts, categories, orders] = await Promise.all([
+      const [allProducts, categories, orders, storeSettings] = await Promise.all([
         api.getProducts(),
         api.getCategories(),
         api.getOrders(),
+        api.getSettings(),
       ]);
       const isLink = (photo?: string) => !!photo?.includes('/api/image?');
       if (allProducts.some((p: Product) => isLink(p.mainImage) || p.images?.some(isLink))) {
@@ -79,7 +121,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
         products: allProducts,
         categories,
         orders,
-        settings,
+        settings: storeSettings,
       };
 
       const blob = new Blob([JSON.stringify(backup, null, 2)], {
@@ -107,149 +149,29 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-rose-100 pb-4">
         <div>
           <h2 className="font-serif text-2xl font-bold text-stone-900">
-            Configuración de la Tienda
+            Configuración
           </h2>
           <p className="text-xs text-stone-500">
-            Ajusta los canales de contacto para pedidos, políticas de envío y datos del taller
+            Cambia los datos de envío y pedidos, y descarga una copia de tu tienda
           </p>
         </div>
-
-        {isSavedToast && (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold animate-fade-in">
-            <CheckCircle2 size={14} />
-            <span>Configuración guardada</span>
-          </div>
-        )}
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* General Store Info */}
-        <div className="bg-white p-5 sm:p-6 rounded-3xl border border-rose-100/90 shadow-2xs space-y-4">
-          <h3 className="font-serif text-base font-bold text-stone-900 border-b border-rose-50 pb-2 flex items-center gap-2">
-            <Store size={18} className="text-rose-500" />
-            <span>Identidad & Contacto</span>
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="block font-bold uppercase tracking-wider text-stone-700 mb-1.5">
-                Nombre de la Marca
-              </label>
-              <input
-                type="text"
-                value={storeName}
-                onChange={(e) => setStoreName(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400"
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold uppercase tracking-wider text-stone-700 mb-1.5">
-                Número de WhatsApp para Pedidos (con código de país)
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={whatsappNumber}
-                  onChange={(e) => setWhatsappNumber(e.target.value)}
-                  placeholder="ej. 593993255330"
-                  className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400"
-                />
-              </div>
-              <span className="text-[10px] text-stone-400 mt-1 block">
-                Aquí recibirás los mensajes automáticos que los clientes envían desde el carrito.
-              </span>
-            </div>
-
-            <div>
-              <label className="block font-bold uppercase tracking-wider text-stone-700 mb-1.5">
-                Correo Electrónico de Contacto
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400"
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold uppercase tracking-wider text-stone-700 mb-1.5">
-                Teléfono de Atención
-              </label>
-              <input
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block font-bold uppercase tracking-wider text-stone-700 mb-1.5">
-                Ubicación del Taller / Dirección
-              </label>
-              <input
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Shipping settings */}
-        <div className="bg-white p-5 sm:p-6 rounded-3xl border border-rose-100/90 shadow-2xs space-y-4">
-          <h3 className="font-serif text-base font-bold text-stone-900 border-b border-rose-50 pb-2 flex items-center gap-2">
-            <Truck size={18} className="text-rose-500" />
-            <span>Condiciones de Envío</span>
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="block font-bold uppercase tracking-wider text-stone-700 mb-1.5">
-                Monto Mínimo para Envío Gratis ($)
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                value={freeShippingThreshold}
-                onChange={(e) => setFreeShippingThreshold(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400 font-semibold"
-              />
-              <span className="text-[10px] text-stone-400 mt-1 block">
-                Los clientes verán una barra de progreso que los motiva a agregar más productos para alcanzar este monto.
-              </span>
-            </div>
-
-            <div>
-              <label className="block font-bold uppercase tracking-wider text-stone-700 mb-1.5">
-                Costo Estándar de Envío ($)
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                value={shippingCost}
-                onChange={(e) => setShippingCost(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-400 font-semibold"
-              />
-            </div>
-          </div>
-
-          <div className="pt-2">
-            <button
-              type="submit"
-              className="px-5 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 cursor-pointer"
-            >
-              <Save size={15} />
-              <span>Guardar Configuración</span>
-            </button>
-          </div>
-        </div>
-      </form>
+      {/* Shipping & WhatsApp card */}
+      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-rose-100/90 shadow-2xs space-y-4">
+        <h3 className="font-serif text-base font-bold text-stone-900 border-b border-rose-50 pb-2 flex items-center gap-2">
+          <Store size={18} className="text-rose-500" />
+          <span>Pedidos y Envío</span>
+        </h3>
+        {settings ? (
+          // The key reloads the fields with the values the server saved.
+          <StoreSettingsForm key={JSON.stringify(settings)} settings={settings} onSave={onSaveSettings} />
+        ) : (
+          <p role="status" className="text-xs text-stone-500">
+            Cargando datos... Si no aparecen, recarga la página.
+          </p>
+        )}
+      </div>
 
       {/* Database & Backups card */}
       <div className="bg-white p-5 sm:p-6 rounded-3xl border border-rose-100/90 shadow-2xs space-y-4">

@@ -22,7 +22,7 @@ import { AdminProductPreviewModal } from './AdminProductPreviewModal';
 interface AdminProductFormProps {
   initialProduct?: Product | null;
   categories: Category[];
-  onSave: (productData: Omit<Product, 'id' | 'createdAt' | 'updatedAt' | 'rating' | 'reviewsCount'>, productId?: string) => void;
+  onSave: (productData: Omit<Product, 'id' | 'createdAt' | 'updatedAt' | 'rating' | 'reviewsCount'>, productId?: string) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -83,6 +83,7 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
   const [showUrlInput, setShowUrlInput] = useState(false);
 
   // UI / Processing state
+  const [isSaving, setIsSaving] = useState(false);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -198,8 +199,9 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
   };
 
   // Submit form
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return; // a second click or Enter would create the product twice
     setErrorMessage(null);
 
     // Validations
@@ -265,7 +267,12 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
         : null,
     };
 
-    onSave(productPayload, initialProduct?.id);
+    setIsSaving(true);
+    try {
+      await onSave(productPayload, initialProduct?.id);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -317,10 +324,11 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
             type="button"
             onClick={handleSubmit}
             id="admin-form-save-btn"
-            className="px-5 py-2 text-xs font-bold text-white bg-rose-500 hover:bg-rose-600 rounded-xl transition-colors shadow-sm shadow-rose-500/25 flex items-center gap-1.5 cursor-pointer"
+            disabled={isSaving}
+            className="disabled:opacity-60 disabled:cursor-wait px-5 py-2 text-xs font-bold text-white bg-rose-500 hover:bg-rose-600 rounded-xl transition-colors shadow-sm shadow-rose-500/25 flex items-center gap-1.5 cursor-pointer"
           >
             <Save size={15} />
-            <span>{isEditing ? 'Guardar Cambios' : 'Publicar Producto'}</span>
+            <span>{isSaving ? 'Guardando...' : isEditing ? 'Guardar Cambios' : 'Publicar Producto'}</span>
           </button>
         </div>
       </div>

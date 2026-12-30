@@ -8,10 +8,7 @@ import {
   withCollection,
   withId,
 } from '../lib/apiHelpers.js';
-
-// Must match the shipping rule shown to the customer in CheckoutModal.tsx.
-const FREE_SHIPPING_THRESHOLD = 45;
-const SHIPPING_COST = 4.5;
+import { readSettings, shippingFor } from '../lib/settings.js';
 
 const ORDER_STATUSES = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 const PAYMENT_METHODS = ['whatsapp', 'transferencia', 'contra-entrega', 'tarjeta'];
@@ -87,7 +84,7 @@ async function buildOrder(body, db) {
   }
 
   const subtotal = round2(items.reduce((sum, i) => sum + i.product.price * i.quantity, 0));
-  const shipping = subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_COST;
+  const shipping = shippingFor(subtotal, await readSettings(db));
   const orderNumber =
     typeof body.orderNumber === 'string' && /^AC-\d{6}$/.test(body.orderNumber)
       ? body.orderNumber
