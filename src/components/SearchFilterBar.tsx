@@ -7,12 +7,11 @@ import {
   RotateCcw,
   ArrowDownUp,
 } from 'lucide-react';
-import { Category, FilterState, SortOption } from '../types';
+import { FilterState, SortOption } from '../types';
 
 interface SearchFilterBarProps {
   filters: FilterState;
   onFilterChange: (filters: FilterState) => void;
-  categories: Category[];
   totalResults: number;
   onOpenAdvancedFilter: () => void;
   activeFilterCount: number;

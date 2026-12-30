@@ -69,7 +69,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         {/* Header with Logo */}
         <div className="text-center space-y-2">
           <div className="flex justify-center">
-            <BrandLogo size="md" variant="vertical" />
+            <BrandLogo size="md" />
           </div>
           <div className="pt-2">
             <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">

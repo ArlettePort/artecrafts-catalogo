@@ -1,6 +1,7 @@
 import React from 'react';
 import { Heart, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
 import { Product } from '../types';
+import { maxQuantity } from '../utils/stock';
 
 interface FavoritesViewProps {
   favorites: Product[];
@@ -84,12 +85,12 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
               <div className="flex items-center gap-2 mt-2">
                 <button
                   type="button"
-                  disabled={product.stock <= 0}
+                  disabled={maxQuantity(product) <= 0}
                   onClick={() => onAddToCart(product)}
                   className="px-3 py-1 bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white rounded-lg text-xs font-semibold border border-rose-200 transition-all flex items-center gap-1 disabled:opacity-40"
                 >
                   <ShoppingBag size={12} />
-                  <span>{product.stock <= 0 ? 'Agotado' : 'Al Carrito'}</span>
+                  <span>{maxQuantity(product) <= 0 ? 'Agotado' : 'Al Carrito'}</span>
                 </button>
 
                 <button

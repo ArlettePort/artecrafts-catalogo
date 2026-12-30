@@ -65,7 +65,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     isActive ? 'stroke-[2.3px]' : 'stroke-[1.8px]'
                   }`}
                 />
-                {tab.badge !== null && (
+                {tab.badge != null && (
                   <span className="absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-sm">
                     {tab.badge > 99 ? '99+' : tab.badge}
                   </span>

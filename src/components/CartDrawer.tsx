@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { CartItem } from '../types';
+import { maxQuantity } from '../utils/stock';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -182,7 +183,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       </span>
                       <button
                         type="button"
-                        disabled={item.quantity >= item.product.stock}
+                        disabled={item.quantity >= maxQuantity(item.product)}
                         onClick={() =>
                           onUpdateQuantity(
                             item.product.id,

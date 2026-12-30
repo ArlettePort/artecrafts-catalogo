@@ -60,6 +60,7 @@ import { AdminProductPreviewModal } from './components/admin/AdminProductPreview
 // Services
 import { CatalogStore } from './services/catalogStore';
 import { AuthService } from './services/authService';
+import { maxQuantity } from './utils/stock';
 
 const DEFAULT_FILTERS: FilterState = {
   searchQuery: '',
@@ -226,7 +227,7 @@ export default function App() {
     quantity = 1,
     selectedVariant?: string
   ) => {
-    if (product.manageStock !== false && product.stock <= 0) {
+    if (maxQuantity(product) <= 0) {
       showToast(`⚠️ "${product.name}" está agotado por el momento.`);
       return;
     }
@@ -240,8 +241,7 @@ export default function App() {
 
       if (existingIndex > -1) {
         const updated = [...prev];
-        const maxLimit = product.manageStock !== false ? product.stock : 99;
-        const newQty = Math.min(maxLimit, updated[existingIndex].quantity + quantity);
+        const newQty = Math.min(maxQuantity(product), updated[existingIndex].quantity + quantity);
         updated[existingIndex] = {
           ...updated[existingIndex],
           quantity: newQty,
@@ -255,20 +255,34 @@ export default function App() {
     showToast(`🛍️ Agregado al carrito: ${product.name}`);
   };
 
-  const handleUpdateCartQuantity = (productId: string, newQty: number) => {
+  // Cards and favorites have no option picker: open the detail when there is something to choose.
+  const handleQuickAdd = (product: Product) => {
+    const options = product.variants?.options ?? [];
+    if (options.length > 1) {
+      setSelectedProduct(product);
+    } else {
+      handleAddToCart(product, 1, options[0]?.name);
+    }
+  };
+
+  const handleUpdateCartQuantity = (productId: string, newQty: number, variant?: string) => {
     if (newQty <= 0) {
-      handleRemoveCartItem(productId);
+      handleRemoveCartItem(productId, variant);
       return;
     }
     setCart((prev) =>
       prev.map((item) =>
-        item.product.id === productId ? { ...item, quantity: newQty } : item
+        item.product.id === productId && item.selectedVariant === variant
+          ? { ...item, quantity: newQty }
+          : item
       )
     );
   };
 
-  const handleRemoveCartItem = (productId: string) => {
-    setCart((prev) => prev.filter((item) => item.product.id !== productId));
+  const handleRemoveCartItem = (productId: string, variant?: string) => {
+    setCart((prev) =>
+      prev.filter((item) => item.product.id !== productId || item.selectedVariant !== variant)
+    );
   };
 
   const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -323,8 +337,7 @@ export default function App() {
       .sort((a, b) => {
         if (filters.sortBy === 'price-asc') return a.price - b.price;
         if (filters.sortBy === 'price-desc') return b.price - a.price;
-        if (filters.sortBy === 'rating') return b.rating - a.rating;
-        if (filters.sortBy === 'newest') {
+        if (filters.sortBy === 'recent') {
           return (
             (b.createdAt ? new Date(b.createdAt).getTime() : 0) -
             (a.createdAt ? new Date(a.createdAt).getTime() : 0)
@@ -334,6 +347,14 @@ export default function App() {
       });
   }, [publicProducts, filters]);
 
+  const activeFilterCount = [
+    filters.category !== 'todos',
+    filters.maxPrice < DEFAULT_FILTERS.maxPrice,
+    filters.onlyInStock,
+    filters.onlyFeatured,
+    filters.onlyNew,
+  ].filter(Boolean).length;
+
   // Navigation handlers
   const handleSelectCategory = (categoryId: string) => {
     setFilters((prev) => ({ ...prev, category: categoryId }));
@@ -342,6 +363,10 @@ export default function App() {
   };
 
   const handleTabChange = (tab: NavTab) => {
+    if (tab === 'cart') {
+      setIsCartOpen(true);
+      return;
+    }
     setCurrentTab(tab);
     if (tab === 'home') {
       setFilters(DEFAULT_FILTERS);
@@ -763,10 +788,10 @@ export default function App() {
         {currentTab === 'favorites' ? (
           <FavoritesView
             favorites={favorites}
-            onToggleFavorite={handleToggleFavorite}
+            onRemoveFavorite={handleToggleFavorite}
             onSelectProduct={(prod) => setSelectedProduct(prod)}
-            onAddToCart={(prod) => handleAddToCart(prod, 1)}
-            onBackToHome={() => setCurrentTab('home')}
+            onAddToCart={handleQuickAdd}
+            onExplore={() => setCurrentTab('home')}
           />
         ) : (
           <>
@@ -776,8 +801,14 @@ export default function App() {
                 onExploreClick={() => {
                   window.scrollTo({ top: 400, behavior: 'smooth' });
                 }}
-                onSelectCategory={handleSelectCategory}
-                featuredCount={featuredProducts.length}
+                onFeaturedClick={
+                  featuredProducts.length > 0
+                    ? () => {
+                        setFilters({ ...DEFAULT_FILTERS, onlyFeatured: true });
+                        window.scrollTo({ top: 400, behavior: 'smooth' });
+                      }
+                    : undefined
+                }
               />
             )}
 
@@ -805,7 +836,7 @@ export default function App() {
 
               <CategoryList
                 categories={categories.filter((c) => c.status !== 'inactive')}
-                selectedCategory={filters.category}
+                selectedCategoryId={filters.category}
                 onSelectCategory={handleSelectCategory}
               />
             </section>
@@ -814,11 +845,10 @@ export default function App() {
             <div id="search-section" className="sticky top-16 z-20 pt-2 pb-1 bg-[#FFFDFE]/95 backdrop-blur-sm">
               <SearchFilterBar
                 filters={filters}
-                onSearchChange={(q) => setFilters((prev) => ({ ...prev, searchQuery: q }))}
-                onSortChange={(s) => setFilters((prev) => ({ ...prev, sortBy: s }))}
-                onOpenFilterModal={() => setIsFilterModalOpen(true)}
-                onClearFilters={() => setFilters(DEFAULT_FILTERS)}
-                totalCount={customerFilteredProducts.length}
+                onFilterChange={setFilters}
+                totalResults={customerFilteredProducts.length}
+                onOpenAdvancedFilter={() => setIsFilterModalOpen(true)}
+                activeFilterCount={activeFilterCount}
               />
             </div>
 
@@ -826,7 +856,8 @@ export default function App() {
             <section className="space-y-6">
               {/* If on Home and no filters active, show Featured and New highlight carousels */}
               {currentTab === 'home' &&
-                filters.category === 'todos' &&
+                activeFilterCount === 0 &&
+                filters.sortBy === DEFAULT_FILTERS.sortBy &&
                 !filters.searchQuery && (
                   <>
                     {/* Featured Section */}
@@ -850,7 +881,7 @@ export default function App() {
                               categoryName={categories.find((c) => c.id === product.category)?.name} isFavorite={favorites.some((f) => f.id === product.id)}
                               onToggleFavorite={handleToggleFavorite}
                               onSelectProduct={(p) => setSelectedProduct(p)}
-                              onQuickAddToCart={(p) => handleAddToCart(p, 1)}
+                              onQuickAddToCart={handleQuickAdd}
                             />
                           ))}
                         </div>
@@ -878,7 +909,7 @@ export default function App() {
                               categoryName={categories.find((c) => c.id === product.category)?.name} isFavorite={favorites.some((f) => f.id === product.id)}
                               onToggleFavorite={handleToggleFavorite}
                               onSelectProduct={(p) => setSelectedProduct(p)}
-                              onQuickAddToCart={(p) => handleAddToCart(p, 1)}
+                              onQuickAddToCart={handleQuickAdd}
                             />
                           ))}
                         </div>
@@ -939,7 +970,7 @@ export default function App() {
                       categoryName={categories.find((c) => c.id === product.category)?.name} isFavorite={favorites.some((f) => f.id === product.id)}
                       onToggleFavorite={handleToggleFavorite}
                       onSelectProduct={(p) => setSelectedProduct(p)}
-                      onQuickAddToCart={(p) => handleAddToCart(p, 1)}
+                      onQuickAddToCart={handleQuickAdd}
                     />
                   ))}
                 </div>

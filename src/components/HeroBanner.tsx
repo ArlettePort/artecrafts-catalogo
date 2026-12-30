@@ -4,7 +4,7 @@ import { BrandLogo } from './BrandLogo';
 
 interface HeroBannerProps {
   onExploreClick: () => void;
-  onFeaturedClick: () => void;
+  onFeaturedClick?: () => void;
 }
 
 export const HeroBanner: React.FC<HeroBannerProps> = ({
@@ -47,13 +47,15 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
               <span>Ver Catálogo</span>
               <ArrowRight size={15} />
             </button>
-            <button
-              type="button"
-              onClick={onFeaturedClick}
-              className="px-5 py-2.5 bg-white/90 hover:bg-white text-stone-700 hover:text-rose-600 text-xs sm:text-sm font-semibold rounded-2xl border border-rose-200/80 transition-all shadow-xs"
-            >
-              Destacados
-            </button>
+            {onFeaturedClick && (
+              <button
+                type="button"
+                onClick={onFeaturedClick}
+                className="px-5 py-2.5 bg-white/90 hover:bg-white text-stone-700 hover:text-rose-600 text-xs sm:text-sm font-semibold rounded-2xl border border-rose-200/80 transition-all shadow-xs"
+              >
+                Destacados
+              </button>
+            )}
           </div>
         </div>
 

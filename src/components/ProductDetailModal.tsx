@@ -13,6 +13,7 @@ import {
   Star,
 } from 'lucide-react';
 import { Product } from '../types';
+import { maxQuantity } from '../utils/stock';
 
 interface ProductDetailModalProps {
   product: Product | null;
@@ -46,7 +47,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   );
   const [addedToast, setAddedToast] = useState(false);
 
-  const isOutOfStock = product.manageStock !== false && product.stock <= 0;
+  const isOutOfStock = maxQuantity(product) <= 0;
 
   // Related products from the same category
   const relatedProducts = allProducts
@@ -213,7 +214,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full font-medium border border-emerald-200">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    En inventario ({product.stock} unidades listas para envío)
+                    {product.manageStock === false
+                      ? 'Hecho bajo pedido'
+                      : `En inventario (${product.stock} unidades listas para envío)`}
                   </span>
                 )}
               </div>
@@ -296,8 +299,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </span>
                   <button
                     type="button"
-                    disabled={quantity >= product.stock || isOutOfStock}
-                    onClick={() => setQuantity((q) => Math.min(product.stock, q + 1))}
+                    disabled={quantity >= maxQuantity(product) || isOutOfStock}
+                    onClick={() => setQuantity((q) => Math.min(maxQuantity(product), q + 1))}
                     className="w-8 h-8 rounded-xl flex items-center justify-center text-stone-500 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
                   >
                     <Plus size={14} />
